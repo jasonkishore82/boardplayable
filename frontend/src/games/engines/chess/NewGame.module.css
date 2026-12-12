@@ -1,0 +1,136 @@
+/* The New game screen. It stands on the same board-and-column grid as the table (Room.module.css) and takes its colours
+   and corners from tokens.css. */
+
+.preview {
+  width: 100%;
+  max-width: var(--board-w);
+}
+
+.panel {
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+  padding: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.title {
+  font-size: 20px;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+}
+
+/* The label, with its note at the other end of the line (under it when the note is too long). */
+.caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+}
+
+.label {
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.options {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.option {
+  height: 36px;
+  padding: 0;
+  background: var(--c-surface-2);
+  border: 1px solid transparent;
+  border-radius: var(--r-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.option:hover {
+  border-color: var(--border-strong);
+}
+
+/* The chosen one has the accent's outline. */
+.option[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  font-weight: 600;
+}
+
+.option:focus-visible,
+.link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.problem {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  color: var(--danger);
+  font-size: 14px;
+}
+
+.play {
+  height: 44px;
+  font-size: 16px;
+}
+
+.link {
+  flex: none;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: var(--r-2);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.link:hover {
+  color: var(--text);
+}
+
+.join {
+  display: grid;
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+
+/* Under 1000px the screen is one column: the choices are what it is for, so the board is left out. */
+@media (max-width: 999px) {
+  .preview {
+    display: none;
+  }
+}

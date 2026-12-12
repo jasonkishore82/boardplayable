@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { glyph, type Color } from './rules'
+import { Piece } from './Piece'
+import type { Color } from './rules'
 import styles from './Chess.module.css'
 
 const CHOICES = [
@@ -45,16 +46,13 @@ export function PromotionPicker({ color, onPick, onCancel }: Props) {
     >
       <div ref={card} className={styles.promo} role="dialog" aria-modal="true" aria-labelledby="promo-title">
         <p id="promo-title" className={styles.promoTitle}>
-          Promote your pawn
+          Promote to
         </p>
         <div className={styles.promoChoices}>
           {CHOICES.map((choice) => (
             <button key={choice.letter} type="button" className={styles.promoChoice} onClick={() => onPick(choice.letter)}>
-              <span
-                className={[styles.promoPiece, color === 'white' ? styles.white : styles.black].join(' ')}
-                aria-hidden="true"
-              >
-                {glyph(choice.letter)}
+              <span className={styles.promoPiece}>
+                <Piece piece={color === 'white' ? choice.letter.toUpperCase() : choice.letter} />
               </span>
               <span className={styles.promoName}>{choice.name}</span>
             </button>

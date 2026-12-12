@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>In game · chess mockup</title>
+<link rel="stylesheet" href="../../../frontend/node_modules/@fontsource-variable/inter/index.css">
+<link rel="stylesheet" href="../../../frontend/src/games/engines/chess/tokens.css">
+<link rel="stylesheet" href="mockup.css">
+<script src="board.js"></script>
+</head>
+<body>
+<nav class="review" aria-label="Mockup controls">
+  <strong>Chess redesign · Phase 0 mockup</strong>
+  <span class="group"><a href="lobby.html">Lobby</a> · <a href="game.html" aria-current="page">In game</a> · <a href="game-over.html">Game over</a></span>
+  <span class="group">Board <button data-set="board:slate">Slate</button><button data-set="board:walnut">Walnut</button><button data-set="board:sage">Sage</button></span>
+  <span class="group">Mode <button data-set="theme:dark">Dark</button><button data-set="theme:light">Light</button></span>
+</nav>
+<main data-chess>
+  <header class="topbar"><a class="back" href="lobby.html" aria-label="Back to games"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M11 4 6 9l5 5"/></svg></a><h1>Chess</h1><span class="meta">10 min · Friend</span></header>
+  <div class="table">
+    <div class="board" id="board" aria-label="Board"></div>
+
+    <section class="side" aria-label="Game">
+      <div class="player">
+        <div class="name">Priya <span class="rating">1512</span></div>
+        <div class="clock">7:15</div>
+        <div class="captured" id="cap-top"></div>
+      </div>
+
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" aria-selected="true">Moves</button>
+        <button class="tab" role="tab" aria-selected="false">Chat<span class="count">2</span></button>
+      </div>
+
+      <div class="moves">
+        <table>
+          <tr><td class="n">1</td><td class="m"><span>e4</span></td><td class="m"><span>e5</span></td></tr>
+          <tr><td class="n">2</td><td class="m"><span>Nf3</span></td><td class="m"><span>Nc6</span></td></tr>
+          <tr><td class="n">3</td><td class="m"><span>Bc4</span></td><td class="m"><span>Bc5</span></td></tr>
+          <tr><td class="n">4</td><td class="m"><span>c3</span></td><td class="m"><span>Nf6</span></td></tr>
+          <tr><td class="n">5</td><td class="m"><span>d4</span></td><td class="m"><span>exd4</span></td></tr>
+          <tr><td class="n">6</td><td class="m"><span>cxd4</span></td><td class="m"><span>Bb4+</span></td></tr>
+          <tr><td class="n">7</td><td class="m"><span>Bd2</span></td><td class="m"><span>Bxd2+</span></td></tr>
+          <tr><td class="n">8</td><td class="m"><span>Nbxd2</span></td><td class="m"><span>d5</span></td></tr>
+          <tr><td class="n">9</td><td class="m"><span>exd5</span></td><td class="m"><span>Nxd5</span></td></tr>
+          <tr><td class="n">10</td><td class="m"><span>Qb3</span></td><td class="m"><span>Nce7</span></td></tr>
+          <tr><td class="n">11</td><td class="m"><span>O-O</span></td><td class="m"><span>O-O</span></td></tr>
+          <tr><td class="n">12</td><td class="m"><span>Rfe1</span></td><td class="m current"><span>c6</span></td></tr>
+        </table>
+      </div>
+
+      <div class="nav" aria-label="Step through moves">
+        <button aria-label="First move"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 3v10M12 3 7 8l5 5"/></svg></button>
+        <button aria-label="Previous move"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M10 3 5 8l5 5"/></svg></button>
+        <button aria-label="Next move" disabled><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m6 3 5 5-5 5"/></svg></button>
+        <button aria-label="Last move" disabled><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3v10M4 3l5 5-5 5"/></svg></button>
+      </div>
+
+      <div class="actions" style="position: relative">
+        <button class="btn">Offer draw</button>
+        <button class="btn">Resign</button>
+        <button class="btn icon" id="more" aria-label="More" aria-expanded="false">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor"><circle cx="4" cy="9" r="1.5"/><circle cx="9" cy="9" r="1.5"/><circle cx="14" cy="9" r="1.5"/></svg>
+        </button>
+        <div class="menu" id="menu" role="menu" hidden>
+          <button role="menuitem">Flip board</button>
+          <button role="menuitem">Board: 2D / 3D</button>
+          <button role="menuitem">Board theme</button>
+          <button role="menuitem">Sound: on</button>
+          <hr>
+          <button role="menuitem">Save screenshot</button>
+          <button role="menuitem">Save PDF</button>
+        </div>
+      </div>
+
+      <div class="player">
+        <div class="name">Sam <span class="rating">1486</span></div>
+        <div class="clock running">6:42</div>
+        <div class="captured" id="cap-bottom"></div>
+      </div>
+    </section>
+  </div>
+</main>
+<script>
+  Mock.drawBoard(document.getElementById('board'), {
+    fen: 'r1bq1rk1/pp2nppp/2p5/3n4/2BP4/1Q3N2/PP1N1PPP/R3R1K1 w - - 0 13',
+    last: ['c7', 'c6'],
+    select: 'c4',
+    dots: ['b5', 'a6', 'd3', 'e2', 'f1'],
+    captures: ['d5'],
+  });
+  Mock.drawCaptured(document.getElementById('cap-top'), 'BPP');
+  Mock.drawCaptured(document.getElementById('cap-bottom'), 'bpp');
+  // Click the ⋯ button to see the menu, or open game.html#menu.
+  const more = document.getElementById('more'), menu = document.getElementById('menu');
+  const show = (open) => { menu.hidden = !open; more.setAttribute('aria-expanded', String(open)); };
+  more.addEventListener('click', () => show(menu.hidden));
+  show(location.hash === '#menu');
+  Mock.wireReviewBar();
+</script>
+</body>
+</html>

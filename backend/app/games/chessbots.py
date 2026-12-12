@@ -4,15 +4,12 @@
     medium                            Looks two moves ahead and plays for material: it takes free pieces, avoids
                                       hanging its own, and finds mate in one. It does not plan further, so it can
                                       still be out-thought. Always available.
-    jkw                               "jkw Chess Bot". A slot for your own bot: it is listed last, as not available
-                                      yet. To plug one in, write a class with `choose(fen)` and return it from
-                                      make_chess_bot below.
     maia-1100, maia-1500, maia-1900   Maia-2, a neural network trained on human games. It plays the way a player
                                       of that rating tends to play, mistakes included, rather than the best move.
 
 Maia-2 is a separate install (it brings PyTorch with it) and a ~50 MB weights file, so it is optional:
-`pip install -r requirements-maia.txt`, then `python scripts/fetch_maia.py`. Until both are there the bots are
-listed as unavailable.
+`pip install -r requirements-maia.txt`, then `python scripts/fetch_maia.py`. Until both are there the Maia bots are
+left out of the list, so players are only ever offered bots they can play.
 
 A chess bot is anything with `id`, `name` and `choose(fen) -> uci move`, for example "e2e4" or "e7e8q".
 """
@@ -33,9 +30,9 @@ DEFAULT_DIR = Path(__file__).resolve().parents[2] / "maia2_models"
 
 # Maia-2 understands ratings from 1100 to 2000 in steps of 100.
 LEVELS = [
-    {"id": "maia-1100", "elo": 1100, "description": "Plays like a casual player. Makes plenty of mistakes."},
-    {"id": "maia-1500", "elo": 1500, "description": "Plays like a solid club player."},
-    {"id": "maia-1900", "elo": 1900, "description": "Plays like a strong club player. Few blunders."},
+    {"id": "maia-1100", "elo": 1100, "description": "Plays like a 1100-rated person."},
+    {"id": "maia-1500", "elo": 1500, "description": "Plays like a 1500-rated person."},
+    {"id": "maia-1900", "elo": 1900, "description": "Plays like a 1900-rated person."},
 ]
 
 
@@ -153,8 +150,6 @@ def make_chess_bot(kind: str, model_dir: str = "") -> ChessBot:
         return EasyChessBot()
     if kind == "medium":
         return MediumChessBot()
-    if kind == "jkw":
-        raise BotUnavailable("the jkw Chess Bot is not installed yet")
     level = next((lv for lv in LEVELS if lv["id"] == kind), None)
     if level is None:
         raise BotUnavailable(f"unknown bot: {kind}")
@@ -164,13 +159,14 @@ def make_chess_bot(kind: str, model_dir: str = "") -> ChessBot:
 
 
 def list_chess_bots(model_dir: str = "") -> list[dict[str, Any]]:
-    available = maia_installed(model_dir)
-    maia = [
-        {"id": lv["id"], "name": f"Maia {lv['elo']}", "description": lv["description"], "available": available}
-        for lv in LEVELS
+    """The bots that can be played right now. Maia is listed only when it is installed."""
+    bots = [
+        {"id": "easy", "name": "Easy Bot", "description": "Plays random moves.", "available": True},
+        {"id": "medium", "name": "Medium Bot", "description": "Takes free pieces. Looks one move ahead.", "available": True},
     ]
-    basic = [
-        {"id": "easy", "name": "Easy Bot", "description": "Plays at random. Good for warming up.", "available": True},
-        {"id": "medium", "name": "Medium Bot", "description": "Takes free pieces and sees one move ahead.", "available": True},
-    ]
-    return [*basic, *maia, {"id": "jkw", "name": "jkw Chess Bot", "description": "Coming soon.", "available": False}]
+    if maia_installed(model_dir):
+        bots += [
+            {"id": lv["id"], "name": f"Maia {lv['elo']}", "description": lv["description"], "available": True}
+            for lv in LEVELS
+        ]
+    return bots

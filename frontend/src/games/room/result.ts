@@ -19,7 +19,7 @@ const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 
 /**
  * Turns a finished game into the words for its result card. Returns null while the game is still being played.
- * `game.reason` is how it ended ("checkmate", "stalemate", "resignation", a draw rule); games without one
+ * `game.reason` is how it ended ("checkmate", "stalemate", "resignation", "timeout", a draw rule); games without one
  * (tic-tac-toe) get a plain win, loss or draw.
  */
 export function describeResult(gameId: string, game: EndedGame, myId: string | undefined): ResultInfo | null {
@@ -50,6 +50,15 @@ export function describeResult(gameId: string, game: EndedGame, myId: string | u
   if (reason === 'resignation') {
     const detail = mine ? 'Your opponent resigned.' : seated ? `You resigned. ${name} wins.` : `${name} wins by resignation.`
     return { title: 'Resignation', detail, meta, tone }
+  }
+
+  if (reason === 'timeout') {
+    const detail = mine
+      ? 'Your opponent ran out of time.'
+      : seated
+        ? `You ran out of time. ${name} wins.`
+        : `${name} wins on time.`
+    return { title: 'Out of time', detail, meta, tone }
   }
 
   const title = reason === 'checkmate' ? 'Checkmate' : mine ? 'You win!' : seated ? 'You lose' : 'Game over'

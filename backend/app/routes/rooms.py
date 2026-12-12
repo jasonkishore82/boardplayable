@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect, status
 from ..auth import InvalidToken, verify_token
 from ..config import Settings, get_settings
 from ..games.bots import BotUnavailable, make_bot
+from ..ratings import make_rating_store
 from ..realtime.rooms import RoomFull, rooms
 
 router = APIRouter(prefix="/v1", tags=["rooms"])
@@ -15,9 +16,12 @@ async def room_socket(
     token: str = "",
     bot: str = "",
     seat: str = "",
+    minutes: str = "",
     settings: Settings = Depends(get_settings),
 ) -> None:
     # ?seat=white|black is the side the player would like, in games that let them choose (chess).
+    # ?minutes=5 is the time each side gets (chess; 0 is no clock). It only takes effect when this connection creates
+    # the room.
     # Browsers cannot set headers on a WebSocket, so the access token comes as ?token=
     try:
         user = verify_token(token, settings)
@@ -36,7 +40,15 @@ async def room_socket(
             await ws.close()
             return
     try:
-        room = await rooms.join(room_id, user, ws, bot=opponent, seat=seat or None)
+        room = await rooms.join(
+            room_id,
+            user,
+            ws,
+            bot=opponent,
+            seat=seat or None,
+            ratings=make_rating_store(settings),
+            minutes=int(minutes) if minutes.isascii() and minutes.isdigit() else None,
+        )
     except RoomFull:
         await ws.send_json({"type": "error", "message": "This game is full.", "fatal": True})
         await ws.close()

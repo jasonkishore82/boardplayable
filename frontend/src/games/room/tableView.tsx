@@ -107,9 +107,10 @@ class SceneBoundary extends Component<{ onBack: () => void; children: ReactNode 
 
 /**
  * Where a game's flat board goes. In the standard view it shows the children as they are. In 3D or cinematic view
- * it shows the game's 3D scene in its place, so the status line and buttons around it stay put.
+ * it shows the game's 3D scene in its place, so the status line and buttons around it stay put. `game` is what the
+ * scene shows, when that is not the game as it stands (an earlier move in chess).
  */
-export function BoardSlot({ children }: { children: ReactNode }) {
+export function BoardSlot({ game: shown, children }: { game?: unknown; children: ReactNode }) {
   const table = useContext(TableViewContext)
   const Scene = table ? scenes[table.gameId] : undefined
   const stage = useRef<HTMLDivElement>(null)
@@ -141,9 +142,28 @@ export function BoardSlot({ children }: { children: ReactNode }) {
     )
   }
 
-  const { view, setView, gameId, game, myId, send, chat, onChat, chatDisabled, resultCard } = table
+  const { view, setView, gameId, myId, send, chat, onChat, chatDisabled, resultCard } = table
   const unread = chatOpen ? 0 : Math.max(0, othersCount - seenOthers)
+  const game = shown ?? table.game
   const caption = view === 'cinematic' ? lastMoveCaption(gameId, game) : null
+  const tools = [
+    {
+      icon: fullscreen ? stageIcons.shrink : stageIcons.expand,
+      label: fullscreen ? 'Exit full screen' : 'Full screen',
+      onClick: () => (fullscreen ? document.exitFullscreen() : stage.current?.requestFullscreen()),
+    },
+    ...(fullscreen
+      ? [
+          {
+            icon: stageIcons.chat,
+            label: unread ? `Chat, ${unread} new` : 'Chat',
+            badge: unread > 0 ? (unread > 9 ? '9+' : unread) : undefined,
+            active: chatOpen,
+            onClick: () => setChatOpen((open) => !open),
+          },
+        ]
+      : []),
+  ]
 
   return (
     <div className={styles.stage} data-view={view} data-export-board="" ref={stage}>
@@ -175,33 +195,34 @@ export function BoardSlot({ children }: { children: ReactNode }) {
           Drag to turn · scroll to zoom
         </p>
       )}
-      <div className={styles.stageDock} data-export-skip="">
-        <Dock
-          items={[
-            {
-              icon: fullscreen ? stageIcons.shrink : stageIcons.expand,
-              label: fullscreen ? 'Exit full screen' : 'Full screen',
-              onClick: () => (fullscreen ? document.exitFullscreen() : stage.current?.requestFullscreen()),
-            },
-            ...(fullscreen
-              ? [
-                  {
-                    icon: stageIcons.chat,
-                    label: unread ? `Chat, ${unread} new` : 'Chat',
-                    badge: unread > 0 ? (unread > 9 ? '9+' : unread) : undefined,
-                    active: chatOpen,
-                    onClick: () => setChatOpen((open) => !open),
-                  },
-                ]
-              : []),
-          ]}
-          theme="dark"
-          accentColor="#7433d6"
-          baseItemSize={44}
-          magnification={60}
-          panelHeight={58}
-        />
-      </div>
+      {gameId === 'chess' ? (
+        <div className={styles.stageTools} data-export-skip="">
+          {tools.map((tool) => (
+            <button
+              key={tool.label}
+              type="button"
+              className={styles.stageTool}
+              aria-label={tool.label}
+              title={tool.label}
+              onClick={tool.onClick}
+            >
+              {tool.icon}
+              {tool.badge !== undefined && <span className={styles.stageBadge}>{tool.badge}</span>}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className={styles.stageDock} data-export-skip="">
+          <Dock
+            items={tools}
+            theme="dark"
+            accentColor="#7433d6"
+            baseItemSize={44}
+            magnification={60}
+            panelHeight={58}
+          />
+        </div>
+      )}
       {fullscreen && resultCard}
       {fullscreen && chatOpen && (
         <aside className={styles.stageChat} aria-label="Game chat" data-export-skip="">

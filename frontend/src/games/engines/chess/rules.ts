@@ -19,13 +19,51 @@ export type ChessState = {
   round: number
   /** This round's moves in standard notation, e.g. ["e4", "e5", "Nf3"]. */
   history?: string[]
+  /** The same moves as squares, e.g. ["e2e4", "e7e5", "g1f3"]. Missing from older servers. */
+  path?: string[]
   scores: { white: number; black: number; draw: number }
   seats: { white: Seat; black: Seat }
-  /** False until a player presses "Start game". Missing from older servers, which start at once. */
+  /** In rated games, how much each side's rating moved in the round that just ended. Null while a round is on. */
+  rating_change?: Partial<Record<Color, number>> | null
+  /** False until both players are here. Missing from older servers, which start at once. */
   live?: boolean
+  /** The chess clock, or null when the game has no clock. Missing from older servers. */
+  clock?: ChessClock | null
+}
+
+/** Milliseconds each side had left when the server sent this state, and whose clock is running down. */
+export type ChessClock = { control: number; white: number; black: number; running: Color | null }
+
+/** The time controls the server accepts, in minutes. 0 is no clock. */
+export const CLOCK_MINUTES = [0, 1, 3, 5, 10, 15, 30] as const
+
+/** "9:58", or "0:07.4" in the last ten seconds. */
+export function formatClock(ms: number): string {
+  const left = Math.max(0, ms)
+  const minutes = Math.floor(left / 60000)
+  const seconds = Math.floor((left % 60000) / 1000)
+  const clock = `${minutes}:${String(seconds).padStart(2, '0')}`
+  return left < 10000 ? `${clock}.${Math.floor((left % 1000) / 100)}` : clock
+}
+
+/** The moves as one line of text, numbered: "1. e4 e5 2. Nf3 Nc6". */
+export function movesText(moves: string[]): string {
+  return moves.map((san, i) => (i % 2 === 0 ? `${i / 2 + 1}. ${san}` : san)).join(' ')
 }
 
 const FILES = 'abcdefgh'
+
+/** The pieces as a game starts, for showing a board before there is a game. */
+export const STARTING_BOARD: Record<string, string> = Object.fromEntries(
+  (
+    [
+      ['8', 'rnbqkbnr'],
+      ['7', 'pppppppp'],
+      ['2', 'PPPPPPPP'],
+      ['1', 'RNBQKBNR'],
+    ] as const
+  ).flatMap(([rank, row]) => [...row].map((piece, file) => [FILES[file] + rank, piece])),
+)
 
 /** Every square in the order they are drawn: white at the bottom, or black when `flipped`. */
 export function squaresInOrder(flipped: boolean): string[] {
@@ -48,11 +86,6 @@ export function myColor(state: ChessState, myId: string | undefined): Color | nu
 export function pieceColor(piece: string): Color {
   return piece === piece.toUpperCase() ? 'white' : 'black'
 }
-
-// The solid glyphs for both sides; the colour comes from CSS. The trailing \uFE0E keeps phones from
-// swapping the pawn for an emoji.
-const GLYPHS: Record<string, string> = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟\uFE0E' }
-export const glyph = (piece: string) => GLYPHS[piece.toLowerCase()]
 
 /** True when moving the piece on `from` to `to` is a pawn reaching the far end of the board, where it must be
  *  exchanged for another piece. */
@@ -82,6 +115,16 @@ export function lostPieces(board: Record<string, string>, color: Color): string[
   })
 }
 
+const VALUES: Record<string, number> = { q: 9, r: 5, b: 3, n: 3, p: 1 }
+
+/** How far `color` is ahead on the board, in pawns: 2 when a rook was won for a knight. Negative when behind. */
+export function materialLead(board: Record<string, string>, color: Color): number {
+  return Object.values(board).reduce((sum, piece) => {
+    const value = VALUES[piece.toLowerCase()] ?? 0
+    return sum + (pieceColor(piece) === color ? value : -value)
+  }, 0)
+}
+
 const NAMES: Record<string, string> = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' }
 export const pieceName = (piece: string) => `${pieceColor(piece)} ${NAMES[piece.toLowerCase()]}`
 
@@ -92,16 +135,16 @@ const cap = (text: string) => text[0].toUpperCase() + text.slice(1)
 export function statusLine(state: ChessState, myId: string | undefined): string {
   const mine = myColor(state, myId)
 
-  if (state.winner === 'draw') return `It’s a draw by ${state.reason ?? 'agreement'}.`
+  if (state.winner === 'draw') return state.reason ? `Draw by ${state.reason}.` : 'Draw.'
   if (state.winner) {
-    const by = state.reason ? ` by ${state.reason}` : ''
-    if (mine === state.winner) return `You won${by}!`
+    const by = state.reason === 'timeout' ? ' on time' : state.reason ? ` by ${state.reason}` : ''
+    if (mine === state.winner) return `You won${by}.`
     return `${mine ? name(state.seats[state.winner]) : cap(state.winner)} won${by}.`
   }
-  if (!state.seats.white || !state.seats.black) return 'Waiting for an opponent. Share the invite link.'
-  const check = state.check ? ' Check!' : ''
+  if (!state.seats.white || !state.seats.black) return 'Waiting for an opponent.'
+  const check = state.check ? ' Check.' : ''
   if (!mine) return `${cap(state.turn)} to move.${check}`
   return mine === state.turn
-    ? `Your move. You are ${mine}.${check}`
+    ? `Your move.${check}`
     : `Waiting for ${name(state.seats[state.turn])}…${check}`
 }

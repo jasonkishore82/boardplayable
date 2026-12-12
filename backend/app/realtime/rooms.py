@@ -15,8 +15,11 @@ Messages from the browser (JSON):
                                       cricket {"pick": 1-6} (kept secret until both sides have picked)
     {"type": "resign"}                give up the game (chess)
     {"type": "seat", "seat": "black"} play the other side (chess). Only until the first move of a round is played.
-    {"type": "start"}                 begin the game once both seats are taken (chess). Moves wait for it.
+    {"type": "clock", "minutes": 10}  minutes each side gets, 0 for no clock (chess). Only before the first move.
     {"type": "rematch"}               start the next round once a game is over (game rooms)
+
+Rated games (see app/ratings.py) add each seated player's Elo rating to the state as seats[seat]["rating"], and,
+once a round is over, how much it changed as "rating_change": {seat: change}.
     anything else                     relayed to everyone as {"type": "message", "from": id, "data": ...}
 
 Messages to the browser:
@@ -29,6 +32,8 @@ Messages to the browser:
 """
 
 import asyncio
+import logging
+import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -42,12 +47,17 @@ from ..games.chessgame import Chess
 from ..games.cricket import Cricket
 from ..games.snakes import SnakesAndLadders
 from ..games.tictactoe import MoveError, TicTacToe
+from ..ratings import RATED_GAMES, RatingStore, rate_game
 
 MAX_PLAYERS = 6
 MAX_CHAT_LENGTH = 500
 CHAT_HISTORY = 100
 # How long the computer "thinks" before it moves, so the move doesn't land instantly. Tests set it to 0.
 BOT_DELAY = 0.7
+# How long an empty room's invite keeps the host's time and side, if everyone leaves before the game begins.
+INVITE_SECONDS = 15 * 60
+
+log = logging.getLogger(__name__)
 
 GAMES = {"tic-tac-toe": TicTacToe, "chess": Chess, "snakes-and-ladders": SnakesAndLadders, "cricket": Cricket}
 
@@ -62,6 +72,11 @@ class Room:
     chat: list[dict[str, Any]] = field(default_factory=list)
     bot: Bot | None = None  # a computer opponent, seated like a player (the last seat to start with)
     bot_task: asyncio.Task | None = None
+    ratings: RatingStore | None = None  # set when this room's games are rated
+    rating_of: dict[str, int] = field(default_factory=dict)  # user id -> Elo rating
+    rating_change: dict[str, int] | None = None  # seat -> change from the round that just ended
+    rated_round: int = 0  # the last round whose result went into the ratings
+    clock_task: asyncio.Task | None = None  # ends the game when the side to move runs out of time
 
     def players(self) -> list[dict[str, str | None]]:
         return [{"id": u.id, "username": u.username} for u, _ in self.members.values()]
@@ -72,11 +87,27 @@ class Room:
     def game_view(self) -> dict[str, Any] | None:
         if self.game is None:
             return None
-        seats = {
-            mark: ({"id": self.seats[mark], "username": self.names.get(self.seats[mark])} if mark in self.seats else None)
-            for mark in self.game.SEATS
-        }
-        return {**self.game.view(), "seats": seats}
+        seats = {mark: self._seat_view(self.seats[mark]) if mark in self.seats else None for mark in self.game.SEATS}
+        view = {**self.game.view(), "seats": seats}
+        if self.ratings is not None:
+            view["rating_change"] = self.rating_change
+        return view
+
+    def _seat_view(self, user_id: str) -> dict[str, Any]:
+        seat: dict[str, Any] = {"id": user_id, "username": self.names.get(user_id)}
+        if self.ratings is not None:
+            seat["rating"] = self.rating_of.get(user_id)
+        return seat
+
+
+@dataclass
+class Invite:
+    """What the host chose, kept while their room is empty (a phone can drop its connection just by switching apps)."""
+
+    host: str
+    seat: str
+    minutes: int
+    expires: float
 
 
 class RoomFull(Exception):
@@ -91,22 +122,51 @@ def new_room(room_id: str) -> Room:
 class RoomManager:
     def __init__(self) -> None:
         self._rooms: dict[str, Room] = {}
+        self._invites: dict[str, Invite] = {}
         self._lock = asyncio.Lock()
 
     async def join(
-        self, room_id: str, user: User, ws: WebSocket, bot: Bot | None = None, seat: str | None = None
+        self,
+        room_id: str,
+        user: User,
+        ws: WebSocket,
+        bot: Bot | None = None,
+        seat: str | None = None,
+        ratings: RatingStore | None = None,
+        minutes: int | None = None,
     ) -> Room:
         """`seat` is the side the player would like ("white" or "black" in chess). It is used when they are given a
-        seat, if the game lets players choose and that seat is free."""
+        seat, if the game lets players choose and that seat is free. `ratings` is where Elo ratings are kept; the
+        room's games are rated when the room is created with one and the game is one of RATED_GAMES. `minutes` is the
+        time each side gets, in games with a clock; like the bot, only whoever opens the room can set it."""
         new_bot_room = False
+        began = False
         async with self._lock:
             room = self._rooms.get(room_id)
             if room is None:
                 room = self._rooms[room_id] = new_room(room_id)
+                # A friend who types the code while the host is away still gets the game the host set up.
+                invite = self._invites.pop(room_id, None)
+                if invite and invite.expires > time.monotonic() and bot is None:
+                    if minutes is None:
+                        minutes = invite.minutes
+                    if seat is None:
+                        seat = next(
+                            s for s in room.game.SEATS if (s == invite.seat) == (user.id == invite.host)
+                        )
+                if ratings is not None and room.game is not None and room_id.split(":", 1)[0] in RATED_GAMES:
+                    room.ratings = ratings
+                if minutes is not None and hasattr(room.game, "set_clock"):
+                    try:
+                        room.game.set_clock(minutes)
+                    except MoveError:
+                        pass  # not a time control we offer: keep the game's own default
                 # A computer opponent can only be added by whoever opens the room.
                 if bot is not None and room.game is not None and room.game.SUPPORTS_BOT:
                     room.bot = bot
                     room.names[bot.id] = bot.name
+                    if getattr(bot, "elo", None):
+                        room.rating_of[bot.id] = bot.elo
                     new_bot_room = True
             if user.id not in room.members and len(room.members) >= MAX_PLAYERS:
                 raise RoomFull(room_id)
@@ -125,13 +185,21 @@ class RoomManager:
                 left = [m for m in reversed(room.game.SEATS) if m not in room.seats]
                 if left:
                     room.seats[left[0]] = room.bot.id
+            began = self._begin_if_ready(room)
+        if room.ratings is not None and user.id not in room.rating_of:
+            try:
+                room.rating_of[user.id] = (await room.ratings.get(user.id, room.id.split(":", 1)[0]))[0]
+            except Exception:
+                log.exception("Couldn't load the rating of %s", user.id)
         await self.broadcast(room, {"type": "presence", "players": room.players()})
         if room.game:
             await self.broadcast(room, {"type": "state", "game": room.game_view()})
         if room.chat:
             await self._send(ws, {"type": "history", "messages": room.chat})
-        if new_bot_room and room.bot:
+        if new_bot_room and room.bot and getattr(room.game, "BOT_CHATS", True):
             await self._say(room, room.bot, "Good luck! Let's play.")
+        if began and room.bot is None:
+            await self._announce(room, f"Game {room.game.round} started")
         self._schedule_bot(room)
         return room
 
@@ -142,14 +210,25 @@ class RoomManager:
             if room.game and not room.game.started:
                 mark = room.mark_of(user.id)
                 if mark:
+                    if not room.members and room.bot is None and hasattr(room.game, "set_clock"):
+                        self._keep_invite(room, user, mark)
                     del room.seats[mark]
+                    if getattr(room.game, "WAITS_FOR_PLAYERS", False):
+                        room.game.live = False  # back to waiting; it begins again when the seat is filled
             if not room.members:
                 self._rooms.pop(room.id, None)
                 if room.bot_task:
                     room.bot_task.cancel()
+                if room.clock_task:
+                    room.clock_task.cancel()
         await self.broadcast(room, {"type": "presence", "players": room.players()})
         if room.game and room.members:
             await self.broadcast(room, {"type": "state", "game": room.game_view()})
+
+    def _keep_invite(self, room: Room, host: User, seat: str) -> None:
+        now = time.monotonic()
+        self._invites = {key: invite for key, invite in self._invites.items() if invite.expires > now}
+        self._invites[room.id] = Invite(host.id, seat, room.game.control // 60, now + INVITE_SECONDS)
 
     async def handle(self, room: Room, user: User, ws: WebSocket, data: Any) -> None:
         kind = data.get("type") if isinstance(data, dict) else None
@@ -169,14 +248,20 @@ class RoomManager:
             room.chat.append(message)
             del room.chat[:-CHAT_HISTORY]
             await self.broadcast(room, message)
-        elif kind == "start":
-            problem = self._start(room, user)
-            if problem:
-                await self._send(ws, {"type": "error", "message": problem})
+        elif kind == "clock":
+            game = room.game
+            if game is None or not hasattr(game, "set_clock"):
+                await self._send(ws, {"type": "error", "message": "This game has no clock."})
+                return
+            if room.mark_of(user.id) is None:
+                await self._send(ws, {"type": "error", "message": "You're watching this game."})
+                return
+            try:
+                game.set_clock(data.get("minutes"))
+            except MoveError as exc:
+                await self._send(ws, {"type": "error", "message": str(exc)})
                 return
             await self.broadcast(room, {"type": "state", "game": room.game_view()})
-            await self._announce(room, f"Game {room.game.round} started")
-            self._schedule_bot(room)
         elif kind == "seat":
             problem = self._change_seat(room, user, data.get("seat"))
             if problem:
@@ -201,6 +286,7 @@ class RoomManager:
                     room.game.resign(mark)
                 else:
                     room.game.rematch()
+                    room.rating_change = None
                     if room.game.SWAP_ON_REMATCH:
                         a, b = room.game.SEATS
                         if a in room.seats and b in room.seats:
@@ -208,29 +294,26 @@ class RoomManager:
             except MoveError as exc:
                 await self._send(ws, {"type": "error", "message": str(exc)})
                 return
+            await self._rate(room)
             await self.broadcast(room, {"type": "state", "game": room.game_view()})
             if kind == "rematch":
                 await self._announce(room, f"Game {room.game.round} started")
             self._schedule_bot(room)
+            self._schedule_clock(room)
             if kind == "move":
                 await self._wrap_up(room)
         else:
             await self.broadcast(room, {"type": "message", "from": user.id, "data": data})
 
-    def _start(self, room: Room, user: User) -> str | None:
-        """Begin a game that waits for "Start game". Returns the reason when it can't be done."""
+    def _begin_if_ready(self, room: Room) -> bool:
+        """Begin a game that waits for its players, once every seat is taken. Returns True when it began."""
         game = room.game
-        if game is None or not getattr(game, "NEEDS_START", False):
-            return "This game doesn't need starting."
-        if room.mark_of(user.id) is None:
-            return "You're watching this game."
+        if not getattr(game, "WAITS_FOR_PLAYERS", False) or game.live:
+            return False
         if any(seat not in room.seats for seat in game.SEATS):
-            return "Wait for an opponent to join first."
-        try:
-            game.start()
-        except MoveError as exc:
-            return str(exc)
-        return None
+            return False
+        game.start()
+        return True
 
     def _change_seat(self, room: Room, user: User, target: Any) -> str | None:
         """Move the player to the seat they asked for, trading places with whoever sits there. Returns the reason
@@ -263,7 +346,7 @@ class RoomManager:
         game = room.game
         if room.bot is None or game is None or game.winner or game.turn != room.mark_of(room.bot.id):
             return
-        if not getattr(game, "live", True):  # waiting for "Start game"
+        if not getattr(game, "live", True):  # waiting for the players
             return
         if room.bot_task and not room.bot_task.done():
             return
@@ -282,13 +365,65 @@ class RoomManager:
         if not room.members or game.winner or game.turn != seat:
             return
         game.apply(move, seat)
+        await self._rate(room)
+        await self.broadcast(room, {"type": "state", "game": room.game_view()})
+        self._schedule_clock(room)
+        await self._wrap_up(room)
+
+    def _schedule_clock(self, room: Room) -> None:
+        """Wake up when the side to move's time runs out, to end the game if they still haven't moved."""
+        if room.clock_task and not room.clock_task.done():
+            room.clock_task.cancel()
+        game = room.game
+        left = game.time_left() if game is not None and hasattr(game, "time_left") else None
+        if left is not None:
+            room.clock_task = asyncio.create_task(self._flag(room, left))
+
+    async def _flag(self, room: Room, delay: float) -> None:
+        await asyncio.sleep(max(0.0, delay) + 0.05)
+        room.clock_task = None  # this task is finishing; rescheduling below must not cancel it
+        game = room.game
+        if not room.members or game is None:
+            return
+        if not game.check_time():
+            self._schedule_clock(room)  # a move came in meanwhile; wait for the new deadline
+            return
+        await self._rate(room)
         await self.broadcast(room, {"type": "state", "game": room.game_view()})
         await self._wrap_up(room)
 
+    async def _rate(self, room: Room) -> None:
+        """Once a rated round is over, update both players' ratings. Each round counts once."""
+        game = room.game
+        if room.ratings is None or game is None or not game.winner or room.rated_round == game.round:
+            return
+        room.rated_round = game.round
+        players: dict[str, str | None] = {}
+        fixed: dict[str, int] = {}
+        for seat in game.SEATS:
+            uid = room.seats.get(seat)
+            if uid is None:
+                return
+            if room.bot and uid == room.bot.id:
+                if uid not in room.rating_of:
+                    return  # a bot without a fixed rating: the game is unrated
+                players[seat], fixed[seat] = None, room.rating_of[uid]
+            else:
+                players[seat] = uid
+        try:
+            result = await rate_game(room.ratings, room.id.split(":", 1)[0], players, fixed, game.winner)
+        except Exception:
+            # A rating that can't be saved must never stop the game.
+            log.exception("Couldn't save the ratings for room %s", room.id)
+            return
+        for seat, outcome in result.items():
+            room.rating_of[room.seats[seat]] = outcome["rating"]
+        room.rating_change = {seat: outcome["change"] for seat, outcome in result.items()}
+
     async def _wrap_up(self, room: Room) -> None:
-        """When a game against the computer ends, whoever ended it, the computer says so."""
+        """When a game against the computer ends, whoever ended it, the computer says so (not in chess)."""
         game, bot = room.game, room.bot
-        if bot is None or game is None or not game.winner:
+        if bot is None or game is None or not game.winner or not getattr(game, "BOT_CHATS", True):
             return
         if game.winner == room.mark_of(bot.id):
             text = "Good game! I got that one."

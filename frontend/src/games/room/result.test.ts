@@ -46,6 +46,13 @@ describe('describeResult', () => {
     expect(resigned('x')?.detail).toBe('Medium Bot wins by resignation.')
   })
 
+  it('words a loss on time for each person', () => {
+    const flagged = (id: string) => describeResult('chess', game({ winner: 'white', reason: 'timeout' }), id)
+    expect(flagged('a')).toMatchObject({ title: 'Out of time', detail: 'Your opponent ran out of time.', tone: 'win' })
+    expect(flagged('b')?.detail).toBe('You ran out of time. ada wins.')
+    expect(flagged('x')?.detail).toBe('ada wins on time.')
+  })
+
   it('works for games with no reason, like tic-tac-toe', () => {
     const ttt = { seats: { X: { id: 'a', username: 'ada' }, O: { id: 'b', username: 'bo' } }, winner: 'X', history: ['X5', 'O1', 'X1'] }
     expect(describeResult('tic-tac-toe', ttt, 'a')).toMatchObject({ title: 'You win!', detail: 'You win as X.', meta: '3 moves played' })

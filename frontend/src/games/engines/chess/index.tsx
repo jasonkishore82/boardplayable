@@ -1,69 +1,84 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Avatar } from '../../../components/Avatar'
 import { Button } from '../../../components/Button'
-import Dock from '../../../components/Dock/Dock'
 import { playerAvatarUrls } from '../../../lib/avatars'
 import { initials } from '../../../lib/initials'
 import type { GameEngineProps } from '../../registry'
-import { Lobby } from '../../room/Lobby'
-import roomStyles from '../../room/Room.module.css'
-import { RoomTable, seatName, type TableContext } from '../../room/RoomTable'
+import { RoomTable, type TableContext } from '../../room/RoomTable'
 import { BoardSlot } from '../../room/tableView'
 import { Board } from './Board'
+import { useBoardFit } from './boardFit'
 import styles from './Chess.module.css'
+import { NewGame } from './NewGame'
+import './tokens.css'
+import { Piece } from './Piece'
 import { PromotionPicker } from './Promotion'
-import { glyph, isPromotion, lostPieces, myColor, pieceName, statusLine, type ChessState, type Color } from './rules'
+import { canStep, gameAt, shownPly, type Viewing } from './replay'
+import {
+  formatClock,
+  isPromotion,
+  lostPieces,
+  materialLead,
+  movesText,
+  myColor,
+  pieceName,
+  statusLine,
+  type ChessClock,
+  type ChessState,
+  type Color,
+} from './rules'
 
 const GAME_ID = 'chess'
 const TITLE = 'Chess'
 
-// State the side panel's dock uses: the resign confirmation and the copied-link message.
-function useControls() {
-  const [confirming, setConfirming] = useState(false)
-  const [copied, setCopied] = useState(false)
-  return { confirming, setConfirming, copied, setCopied }
-}
-type Controls = ReturnType<typeof useControls>
-
-export default function Chess({ roomId, bot, seat }: GameEngineProps) {
-  const controls = useControls()
-
-  // The chess pages sit on a night-city picture under a veil that follows the theme (see .backdrop in Chess.module.css).
+export default function Chess({ roomId, bot, seat, minutes }: GameEngineProps) {
+  // data-chess switches on the chess design tokens (tokens.css) for everything inside.
   const page = (content: ReactNode) => (
-    <div className={styles.stage}>
+    <div className={styles.stage} data-chess="">
       <div className={styles.backdrop} aria-hidden="true" />
       {content}
     </div>
   )
 
-  if (!roomId) {
-    return page(
-      <Lobby
-        gameId={GAME_ID}
-        title={TITLE}
-        lede="Play a friend online or take on a bot."
-        bots
-      />,
-    )
-  }
-  return page(
+  if (!roomId) return page(<NewGame />)
+  return page(<Table key={roomId} code={roomId} bot={bot} seat={seat} minutes={minutes} />)
+}
+
+type Stepping = { viewing: Viewing; onView: (viewing: Viewing) => void }
+
+/** The board, a panel for each player, the moves and the buttons. */
+function Table({ code, bot, seat, minutes }: { code: string; bot?: string; seat?: string; minutes?: string }) {
+  // The earlier position being looked at, shared by the board and the move list.
+  const [viewing, onView] = useState<Viewing>(null)
+  const stepping = { viewing, onView }
+  const player = (side: 'top' | 'bottom') => (context: TableContext<ChessState>) => (
+    <PlayerPanel {...context} viewing={viewing} side={side} />
+  )
+  return (
     <RoomTable<ChessState>
       wide
       gameId={GAME_ID}
       title={TITLE}
-      code={roomId}
+      code={code}
       bot={bot}
       seat={seat}
-      sideTitle={null}
-      scores={(context) => <SidePanel {...context} />}
+      minutes={minutes}
+      top={player('top')}
+      bottom={player('bottom')}
+      status={(context) => <ResultLine {...context} />}
+      scores={({ game }) => <Moves game={game} {...stepping} />}
+      actions={(context) => <ResignButton {...context} />}
     >
-      {(context) => <Play {...context} controls={controls} />}
-    </RoomTable>,
+      {(context) => <Play {...context} {...stepping} />}
+    </RoomTable>
   )
 }
 
-/** The board with the two players' names above and below it. */
-function Play({ game, myId, send, controls }: TableContext<ChessState> & { controls: Controls }) {
+/** The board, showing the game as it stands or the earlier position the player has gone back to. */
+function Play({ game: live, myId, send, viewing, onView }: TableContext<ChessState> & Stepping) {
+  const ply = shownPly(live, viewing)
+  const game = useMemo(() => gameAt(live, ply), [live, ply])
   const mine = myColor(game, myId)
   const [selected, setSelected] = useState<string | null>(null)
   // A pawn move to the far end that is waiting for the player to choose what the pawn becomes.
@@ -73,12 +88,23 @@ function Play({ game, myId, send, controls }: TableContext<ChessState> & { contr
   const myTurn = !!mine && mine === game.turn && !game.winner && bothSeated
   const targets = myTurn && selected ? (game.legal[selected] ?? []) : []
   const flipped = mine === 'black' // you always play from the bottom
-  // You can change sides until the first move of a round. After that the choice is locked.
-  const sidesLocked = (game.history ?? []).length > 0 || !!game.winner
-  // The board is blurred under a "Start game" button until a player presses it.
+  // Nothing can be moved until both players are here.
   const waiting = game.live === false
   const boardRef = useRef<HTMLDivElement>(null)
   useBoardFit(boardRef)
+  useArrowKeys(live, viewing, onView)
+
+  // The end of a game is always shown, even to someone looking at an earlier move.
+  const over = !!live.winner
+  useEffect(() => {
+    if (over) onView(null)
+  }, [over, onView])
+
+  // A piece picked up before stepping back is put down.
+  const latest = ply === (live.history?.length ?? 0)
+  useEffect(() => {
+    if (!latest) setSelected(null)
+  }, [latest])
 
   function pick(square: string) {
     if (targets.includes(square) && selected) {
@@ -105,9 +131,8 @@ function Play({ game, myId, send, controls }: TableContext<ChessState> & { contr
           onCancel={() => setPromoting(null)}
         />
       )}
-      <PlayerStrip color={flipped ? 'white' : 'black'} game={game} myId={myId} />
-      <div className={styles.boardWrap} data-waiting={waiting ? '' : undefined} ref={boardRef}>
-        <BoardSlot>
+      <div className={styles.boardWrap} ref={boardRef}>
+        <BoardSlot game={game}>
           <Board
             game={game}
             flipped={flipped}
@@ -117,253 +142,280 @@ function Play({ game, myId, send, controls }: TableContext<ChessState> & { contr
             onSquare={pick}
           />
         </BoardSlot>
-        {waiting && (
-          <StartOverlay
-            game={game}
-            side={mine}
-            onPick={(seat) => send({ type: 'seat', seat })}
-            onStart={() => send({ type: 'start' })}
-          />
-        )}
-      </div>
-      <PlayerStrip color={flipped ? 'black' : 'white'} game={game} myId={myId}>
-        {mine && <SidePicker side={mine} locked={sidesLocked} onPick={(seat) => send({ type: 'seat', seat })} />}
-      </PlayerStrip>
-      <div className={styles.dockSide} data-export-skip="">
-        <ChessDock game={game} myId={myId} send={send} controls={controls} />
       </div>
     </div>
   )
 }
 
-// Under the board: the player strip (a 36px picture and an 8px gap) and the page's padding, plus a little air.
-const BELOW_BOARD = 36 + 8 + 28
-
-/**
- * Sizes the board to the window: the room from the board's top edge down to the bottom of the window, less what sits
- * under it. Written to --chess-board on the page root, which the table's CSS uses for the board and the panels beside
- * it (Room.module.css). Measured, rather than worked out from 100dvh in CSS, so it holds at any zoom and in any frame.
- */
-function useBoardFit(ref: RefObject<HTMLElement | null>) {
-  useLayoutEffect(() => {
-    const root = document.documentElement
-    let frame = 0
-    const fit = () => {
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => {
-        const el = ref.current
-        if (!el) return
-        const top = el.getBoundingClientRect().top + window.scrollY
-        const size = Math.round(Math.min(1000, Math.max(320, window.innerHeight - top - BELOW_BOARD)))
-        root.style.setProperty('--chess-board', `${size}px`)
-      })
-    }
-    fit()
-    window.addEventListener('resize', fit)
-    return () => {
-      cancelAnimationFrame(frame)
-      window.removeEventListener('resize', fit)
-      root.style.removeProperty('--chess-board')
-    }
-  }, [ref])
+/** Above the moves once the game is over: who won, and how. */
+function ResultLine({ game, myId }: TableContext<ChessState>) {
+  if (!game.winner) return null
+  return (
+    <p className={styles.result} aria-live="polite">
+      {statusLine(game, myId)}
+    </p>
+  )
 }
 
-/** Beside the board: what is going on when there is something to say, and the moves so far. */
-function SidePanel({ game, myId }: TableContext<ChessState>) {
-  // During play the name strips show whose move it is. The status line is for waiting and for the result.
-  const playing = !!game.seats.white && !!game.seats.black && !game.winner
-
+/** Resign, at the foot of the column while you are playing. It asks first, in a pop-up over the page. */
+function ResignButton({ game, myId, send }: TableContext<ChessState>) {
+  const [asking, setAsking] = useState(false)
+  const mine = myColor(game, myId)
+  const canResign = !!mine && !!game.seats.white && !!game.seats.black && !game.winner && game.live !== false
+  if (!canResign) return null
   return (
     <>
-      {!playing && (
-        <p className={roomStyles.status} aria-live="polite">
-          {statusLine(game, myId)}
-        </p>
+      <Button variant="secondary" onClick={() => setAsking(true)}>
+        Resign
+      </Button>
+      {asking && (
+        <ResignDialog
+          rated={game.seats.white?.rating != null && game.seats.black?.rating != null}
+          onResign={() => {
+            send({ type: 'resign' })
+            setAsking(false)
+          }}
+          onCancel={() => setAsking(false)}
+        />
       )}
-      <MoveList moves={game.history ?? []} />
     </>
   )
 }
 
-/** True on a window wide enough to put the dock beside the board. */
-function useBesideBoard() {
-  const query = '(min-width: 1100px)'
-  return useSyncExternalStore(
-    (notify) => {
-      const list = window.matchMedia(query)
-      list.addEventListener('change', notify)
-      return () => list.removeEventListener('change', notify)
-    },
-    () => window.matchMedia(query).matches,
-    () => false,
-  )
-}
-
-/** The dock of actions: copy the game link and resign. Beside the board on wide windows, under it on narrow ones. */
-function ChessDock({
-  game,
-  myId,
-  send,
-  controls,
-}: Pick<TableContext<ChessState>, 'game' | 'myId' | 'send'> & { controls: Controls }) {
-  const { confirming, setConfirming, copied, setCopied } = controls
-  const beside = useBesideBoard()
-  const mine = myColor(game, myId)
-  const canResign = !!mine && !!game.seats.white && !!game.seats.black && !game.winner
-
-  async function copyLink() {
-    try {
-      await navigator.clipboard.writeText(window.location.href)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 2000)
-    } catch {
-      window.prompt('Copy this game link', window.location.href)
-    }
-  }
-
-  const items = [
-    { icon: icons.link, label: copied ? 'Link copied' : 'Copy game link', onClick: copyLink },
-    ...(canResign
-      ? [
-          { separator: true },
-          ...(confirming
-            ? [
-                {
-                  icon: icons.check,
-                  label: 'Yes, resign',
-                  onClick: () => {
-                    send({ type: 'resign' })
-                    setConfirming(false)
-                  },
-                },
-                { icon: icons.close, label: 'Keep playing', onClick: () => setConfirming(false) },
-              ]
-            : [{ icon: icons.flag, label: 'Resign', onClick: () => setConfirming(true) }]),
-        ]
-      : []),
-  ]
-
-  return (
-    <Dock
-      items={items}
-      position={beside ? 'left' : 'bottom'}
-      theme="dark"
-      accentColor="var(--accent)"
-      baseItemSize={52}
-      magnification={68}
-      panelHeight={66}
-    />
-  )
-}
-
-/** The moves so far, two to a line: "1. e4 e5". The latest move is highlighted, and the list follows it. */
-function MoveList({ moves }: { moves: string[] }) {
-  const listRef = useRef<HTMLOListElement>(null)
-  const rows = Array.from({ length: Math.ceil(moves.length / 2) }, (_, i) => [moves[i * 2], moves[i * 2 + 1]])
-
+/** "Resign this game?" with Keep playing and Resign. Escape or a click outside keeps playing. */
+function ResignDialog({
+  rated,
+  onResign,
+  onCancel,
+}: {
+  rated: boolean
+  onResign: () => void
+  onCancel: () => void
+}) {
+  const boxRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight })
-  }, [moves.length])
+    boxRef.current?.querySelector('button')?.focus() // "Keep playing", the safe choice
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onCancel()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onCancel])
+  // Drawn on the page body, so nothing in the top bar can clip it or change where it sits.
+  return createPortal(
+    <div className={styles.dialogBackdrop} data-chess="" onClick={onCancel} data-export-skip="">
+      <div
+        ref={boxRef}
+        className={styles.dialog}
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="resign-title"
+        aria-describedby="resign-text"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <h2 id="resign-title" className={styles.dialogTitle}>
+          Resign this game?
+        </h2>
+        <p id="resign-text" className={styles.dialogText}>
+          {rated ? 'Your opponent wins and your rating goes down.' : 'Your opponent wins.'}
+        </p>
+        <div className={styles.dialogActions}>
+          <Button variant="secondary" onClick={onCancel}>
+            Keep playing
+          </Button>
+          <Button variant="danger" onClick={onResign}>
+            Resign
+          </Button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+/**
+ * The clock as it stands right now. The server sends the time left with each update; between updates the side to
+ * move counts down here, ten times a second.
+ */
+function useLiveClock(clock: ChessClock | null | undefined): ChessClock | null {
+  const [tick, setTick] = useState({ at: 0, now: 0 })
+  useLayoutEffect(() => {
+    const at = performance.now()
+    setTick({ at, now: at })
+    if (!clock?.running) return
+    const id = window.setInterval(() => setTick((t) => ({ ...t, now: performance.now() })), 100)
+    return () => window.clearInterval(id)
+  }, [clock])
+  if (!clock) return null
+  if (!clock.running) return clock
+  return { ...clock, [clock.running]: Math.max(0, clock[clock.running] - (tick.now - tick.at)) }
+}
+
+/** ← and → step through the game, Home and End go to its start and its latest move. Not while typing or in a pop-up. */
+function useArrowKeys(game: ChessState, viewing: Viewing, onView: (viewing: Viewing) => void) {
+  const go = useRef<(key: string) => boolean>(() => false)
+  go.current = (key) => {
+    if (!canStep(game)) return false
+    const latest = game.history?.length ?? 0
+    const ply = shownPly(game, viewing)
+    const next = { ArrowLeft: ply - 1, ArrowRight: ply + 1, Home: 0, End: latest }[key]
+    if (next === undefined || next < 0 || next > latest || next === ply) return false
+    onView(next === latest ? null : { round: game.round, ply: next })
+    return true
+  }
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+      if (document.querySelector('[aria-modal="true"]')) return
+      if ((event.target as Element | null)?.closest?.('input, textarea, select, [contenteditable]')) return
+      if (go.current(event.key)) event.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+}
+
+/** The moves so far, White's and Black's side by side, with the one on the board highlighted. Press any of them to see
+ *  that position. On a phone they run along one line. */
+function Moves({ game, viewing, onView }: { game: ChessState } & Stepping) {
+  const moves = game.history ?? []
+  const latest = moves.length
+  const ply = shownPly(game, viewing)
+  const steps = canStep(game)
+  const listRef = useRef<HTMLOListElement>(null)
+  const rows = Array.from({ length: Math.ceil(latest / 2) }, (_, i) => [i * 2 + 1, i * 2 + 2])
+  const go = (to: number) => onView(to >= latest ? null : { round: game.round, ply: Math.max(0, to) })
+
+  // Keep the highlighted move in view. Only the list scrolls, never the page.
+  useEffect(() => {
+    const list = listRef.current
+    if (!list) return
+    const move = list.querySelector('[aria-current]')
+    if (!move) {
+      list.scrollTo(0, 0)
+      return
+    }
+    const a = list.getBoundingClientRect()
+    const b = move.getBoundingClientRect()
+    const margin = 12
+    if (b.top < a.top + margin) list.scrollTop -= a.top + margin - b.top
+    else if (b.bottom > a.bottom - margin) list.scrollTop += b.bottom - a.bottom + margin
+    if (b.left < a.left + margin) list.scrollLeft -= a.left + margin - b.left
+    else if (b.right > a.right - margin) list.scrollLeft += b.right - a.right + margin
+  }, [ply, latest])
 
   return (
-    <section className={styles.movesCard}>
-      <h2 className={styles.movesHead}>Moves</h2>
-      <ol className={styles.moves} ref={listRef} aria-label="Moves so far" data-export-skip="">
+    <div className={styles.moveList}>
+      <ol className={styles.moves} ref={listRef} aria-label="Moves">
         {rows.length === 0 && <li className={styles.noMoves}>No moves yet.</li>}
-        {rows.map(([white, black], i) => (
+        {rows.map((pair, i) => (
           <li key={i}>
             <span className={styles.moveNumber}>{i + 1}.</span>
-            <span className={i * 2 === moves.length - 1 ? styles.lastMove : undefined}>{white}</span>
-            <span className={i * 2 + 1 === moves.length - 1 ? styles.lastMove : undefined}>{black}</span>
+            {pair.map(
+              (n) =>
+                moves[n - 1] && (
+                  <button
+                    key={n}
+                    type="button"
+                    className={styles.move}
+                    aria-current={n === ply ? 'true' : undefined}
+                    disabled={!steps}
+                    onClick={() => go(n)}
+                  >
+                    {moves[n - 1]}
+                  </button>
+                ),
+            )}
           </li>
         ))}
       </ol>
-    </section>
-  )
-}
-
-/** Over the blurred board before a game begins: the "Start game" button, or what it is waiting for. */
-function StartOverlay({
-  game,
-  side,
-  onPick,
-  onStart,
-}: {
-  game: ChessState
-  side: Color | null
-  onPick: (side: Color) => void
-  onStart: () => void
-}) {
-  const ready = !!game.seats.white && !!game.seats.black
-  return (
-    <div className={styles.startOverlay} data-export-skip="">
-      <div className={styles.startCard}>
-        {!side ? (
-          <p className={styles.startNote}>Waiting for the players to start.</p>
-        ) : ready ? (
-          <>
-            <p className={styles.startNote}>Pick your side, then start.</p>
-            <SidePicker side={side} locked={false} onPick={onPick} />
-            <Button onClick={onStart}>Start game</Button>
-          </>
+      <div className={styles.steps}>
+        <Step label="First move" icon={icons.first} disabled={!steps || ply === 0} onClick={() => go(0)} />
+        <Step label="Previous move" icon={icons.previous} disabled={!steps || ply === 0} onClick={() => go(ply - 1)} />
+        <Step label="Next move" icon={icons.next} disabled={ply === latest} onClick={() => go(ply + 1)} />
+        {ply < latest ? (
+          <button type="button" className={styles.live} onClick={() => onView(null)}>
+            {game.winner ? 'Final position' : 'Back to live'}
+          </button>
         ) : (
-          <p className={styles.startNote}>Waiting for an opponent to join. Share the room code or the invite link.</p>
+          <CopyMoves moves={moves} />
         )}
       </div>
     </div>
   )
 }
 
-/** White or Black, at the right end of your own name strip. Locked (shown, but not pressable) once a move is played. */
-function SidePicker({ side, locked, onPick }: { side: Color; locked: boolean; onPick: (side: Color) => void }) {
+function Step({ label, icon, ...button }: { label: string; icon: ReactNode; disabled?: boolean; onClick: () => void }) {
   return (
-    <span
-      className={styles.sides}
-      role="group"
-      aria-label={locked ? 'Play as (locked while the game is in play)' : 'Play as'}
-      title={locked ? 'Sides are locked once the game is in play' : undefined}
-      data-locked={locked ? '' : undefined}
-      data-export-skip=""
-    >
-      {locked && (
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-          <rect x="5" y="11" width="14" height="9" rx="2" />
-          <path d="M8 11V8a4 4 0 0 1 8 0v3" />
-        </svg>
+    <button type="button" className={styles.step} aria-label={label} title={label} {...button}>
+      <svg {...iconProps} width={18} height={18}>
+        {icon}
+      </svg>
+    </button>
+  )
+}
+
+function CopyMoves({ moves }: { moves: string[] }) {
+  const [copied, setCopied] = useState(false)
+
+  async function copy() {
+    const text = movesText(moves)
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 2000)
+    } catch {
+      window.prompt('Copy the moves', text)
+    }
+  }
+
+  return (
+    <button type="button" className={styles.copyMoves} disabled={moves.length === 0} onClick={copy}>
+      <svg {...iconProps} width={16} height={16}>
+        {copied ? icons.check : icons.copy}
+      </svg>
+      <span aria-live="polite">{copied ? 'Copied' : 'Copy moves'}</span>
+    </button>
+  )
+}
+
+/** The player's Elo rating beside their name, and after a rated game how far it moved. */
+function Rating({ rating, change }: { rating: number | null | undefined; change: number | undefined }) {
+  if (rating == null) return null
+  return (
+    <span className={styles.rating} title="Elo rating">
+      {rating}
+      {change != null && change !== 0 && (
+        <span className={change > 0 ? styles.ratingUp : styles.ratingDown}>
+          {change > 0 ? ` +${change}` : ` −${-change}`}
+        </span>
       )}
-      {(['white', 'black'] as const).map((option) => (
-        <button
-          key={option}
-          type="button"
-          className={styles.side}
-          aria-pressed={side === option}
-          disabled={locked}
-          onClick={() => side !== option && onPick(option)}
-        >
-          {option === 'white' ? 'White' : 'Black'}
-        </button>
-      ))}
     </span>
   )
 }
 
-type PlayerStripProps = {
-  color: Color
-  game: ChessState
-  myId: string | undefined
-  /** Shown at the right end of the strip. */
-  children?: ReactNode
-}
-
-/** The name of whoever plays this colour, above or below the board, with the pieces they have taken beside it. */
-function PlayerStrip({ color, game, myId, children }: PlayerStripProps) {
-  const turn = game.turn === color && !game.winner
-  // What this player has taken is what the other side has lost.
-  const taken = lostPieces(game.board, color === 'white' ? 'black' : 'white')
+/** One player: name, rating, the pieces they have taken and their clock. You are always at the bottom. */
+function PlayerPanel({
+  game,
+  myId,
+  viewing,
+  side,
+}: TableContext<ChessState> & { viewing: Viewing; side: 'top' | 'bottom' }) {
+  const bottom: Color = myColor(game, myId) === 'black' ? 'black' : 'white'
+  const color: Color = side === 'bottom' ? bottom : bottom === 'white' ? 'black' : 'white'
+  const clock = useLiveClock(game.clock)
   const seat = game.seats[color]
+  const turn = game.turn === color && !game.winner && !!game.seats.white && !!game.seats.black && game.live !== false
   const portrait = playerAvatarUrls(seat?.id)
+
+  // What this player has taken is what the other side has lost, in the position on the board.
+  const ply = shownPly(game, viewing)
+  const { board } = useMemo(() => gameAt(game, ply), [game, ply])
+  const taken = lostPieces(board, color === 'white' ? 'black' : 'white')
+  const lead = materialLead(board, color)
+
   return (
-    <div className={[styles.player, turn && styles.turn].filter(Boolean).join(' ')}>
+    <div className={styles.player} role="group" aria-label={color === 'white' ? 'White' : 'Black'} data-turn={turn ? '' : undefined}>
       {/* A computer opponent shows its portrait. A person shows their initials on their side's colour. */}
       {portrait ? (
         <Avatar name={seat?.username ?? 'Bot'} src={portrait} size={36} className={styles.portrait} />
@@ -372,29 +424,35 @@ function PlayerStrip({ color, game, myId, children }: PlayerStripProps) {
           className={[styles.avatar, color === 'white' ? styles.avatarWhite : styles.avatarBlack].join(' ')}
           aria-hidden="true"
         >
-          {initials(seat?.username ?? '?')}
+          {seat ? initials(seat.username ?? '?') : ''}
         </span>
       )}
-      <span className={styles.name}>{seatName(game.seats[color], myId)}</span>
-      {taken.length > 0 && (
-        <span className={styles.taken} role="img" aria-label={`Taken: ${taken.map(pieceName).join(', ')}`}>
-          {taken.map((piece, i) => (
-            <span
-              key={i}
-              className={[
-                color === 'white' ? styles.black : styles.white, // the taken pieces are the other side's colour
-                piece === taken[i - 1] && styles.takenSame,
-              ]
-                .filter(Boolean)
-                .join(' ')}
-              aria-hidden="true"
-            >
-              {glyph(piece)}
+      <span className={styles.name}>{seat ? (seat.username ?? 'Player') : 'Open seat'}</span>
+      <Rating rating={seat?.rating} change={game.rating_change?.[color]} />
+      {(taken.length > 0 || lead > 0) && (
+        <span className={styles.taken}>
+          {taken.length > 0 && (
+            <span className={styles.tray} role="img" aria-label={`Taken: ${taken.map(pieceName).join(', ')}`}>
+              {taken.map((piece, i) => (
+                <Piece key={i} piece={piece} className={piece === taken[i - 1] ? styles.takenSame : undefined} />
+              ))}
             </span>
-          ))}
+          )}
+          {lead > 0 && <span aria-label={`${lead} ahead in material`}>+{lead}</span>}
         </span>
       )}
-      {children}
+      {clock ? (
+        <span
+          className={styles.clock}
+          data-low={clock[color] < 20000 ? '' : undefined}
+          role="timer"
+          aria-label={`${color === 'white' ? 'White' : 'Black'} clock`}
+        >
+          {formatClock(clock[color])}
+        </span>
+      ) : (
+        turn && <span className={styles.toMove}>To move</span>
+      )}
     </div>
   )
 }
@@ -411,25 +469,16 @@ const iconProps = {
   'aria-hidden': true,
 } as const
 
+// Icon paths, drawn inside an <svg {...iconProps}> where they are used.
 const icons = {
-  link: (
-    <svg {...iconProps}>
-      <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1" />
-    </svg>
-  ),
-  flag: (
-    <svg {...iconProps}>
-      <path d="M6 21V4M6 4h11l-2 4 2 4H6" />
-    </svg>
-  ),
-  check: (
-    <svg {...iconProps}>
-      <path d="M5 12.5l4.5 4.5L19 7" />
-    </svg>
-  ),
-  close: (
-    <svg {...iconProps}>
-      <path d="M6 6l12 12M18 6L6 18" />
-    </svg>
+  first: <path d="M6 5v14M18 5l-7 7 7 7" />,
+  previous: <path d="M15 5l-7 7 7 7" />,
+  next: <path d="M9 5l7 7-7 7" />,
+  check: <path d="M5 12.5l4.5 4.5L19 7" />,
+  copy: (
+    <>
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+    </>
   ),
 }

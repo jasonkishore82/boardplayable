@@ -116,7 +116,12 @@ export const localAuth: AuthBackend = {
   },
 
   async getStats() {
-    return request<{ played: number; won: number }>('/v1/local/stats', {}, token())
+    const stats = await request<{ played: number; won: number; chess_rating?: number | null }>(
+      '/v1/local/stats',
+      {},
+      token(),
+    )
+    return { played: stats.played, won: stats.won, chessRating: stats.chess_rating ?? null }
   },
 
   async requestPasswordReset() {

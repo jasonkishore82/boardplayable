@@ -29,7 +29,7 @@ export const GAMES: Game[] = [
   {
     id: 'chess',
     name: 'Chess',
-    description: 'Two players, one king each. Checkmate to win.',
+    description: 'Play a friend or a bot, with or without a clock.',
     category: 'strategy',
     players: { min: 2, max: 2 },
     status: 'available',

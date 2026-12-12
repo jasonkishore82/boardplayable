@@ -186,10 +186,18 @@ def delete_account(user: User = Depends(current_user), settings: Settings = Depe
 
 
 @router.get("/stats")
-def stats(user: User = Depends(current_user), settings: Settings = Depends(get_settings)) -> dict[str, int]:
+def stats(user: User = Depends(current_user), settings: Settings = Depends(get_settings)) -> dict[str, Any]:
     with session(settings.local_db_path) as conn:
         row = conn.execute(
             "select coalesce(sum(played), 0) as played, coalesce(sum(won), 0) as won from game_stats where user_id = ?",
             (user.id,),
         ).fetchone()
-        return {"played": row["played"], "won": row["won"]}
+        chess = conn.execute(
+            "select rating, rated_games from game_stats where user_id = ? and game_id = 'chess'", (user.id,)
+        ).fetchone()
+        return {
+            "played": row["played"],
+            "won": row["won"],
+            # None until the player has finished a rated chess game.
+            "chess_rating": chess["rating"] if chess and chess["rated_games"] else None,
+        }

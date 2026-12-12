@@ -13,9 +13,8 @@ def test_both_bots_are_listed_and_playable_without_extra_installs():
     assert listed["easy"]["available"] and listed["medium"]["available"]
     assert make_bot("easy", game="chess").name == "Easy Bot"
     assert make_bot("medium", game="chess").name == "Medium Bot"
-    # Chess shows the basic bots first, then Maia, then the jkw slot.
+    # Chess shows the basic bots first, then Maia when it is installed.
     assert list(listed)[:2] == ["easy", "medium"]
-    assert list(listed)[-1] == "jkw"
 
 
 @pytest.mark.parametrize("bot", [EasyChessBot(), MediumChessBot()])
@@ -79,8 +78,16 @@ def test_a_chess_room_with_the_easy_bot_replies(client):  # noqa: F811
     with connect(client, "chess:basic1", bot="easy") as ws:
         seats = next_of(ws, "state")["game"]["seats"]
         assert seats["black"]["username"] == "Easy Bot"
-        ws.send_json({"type": "start"})
         ws.send_json({"type": "move", "from": "e2", "to": "e4"})
         state = next_of(ws, "state", lambda m: m["game"]["turn"] == "white" and len(m["game"]["board"]) >= 32 and m["game"]["board"].get("e4") == "P")["game"]
         # Black has answered, so white is to move again with the full set of pieces minus nothing.
         assert state["turn"] == "white"
+
+
+def test_the_chess_bot_does_not_chat(client):  # noqa: F811
+    with connect(client, "chess:quiet1", bot="easy") as ws:
+        ws.send_json({"type": "resign"})
+        ws.send_json({"type": "chat", "text": "anyone there?"})
+        # Leaving out the room's own notes ("Game 1 started"), the player's message is the first: the bot neither
+        # greeted them nor commented on the result.
+        assert next_of(ws, "chat", lambda m: not m.get("system"))["text"] == "anyone there?"

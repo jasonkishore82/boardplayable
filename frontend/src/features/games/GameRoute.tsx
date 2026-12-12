@@ -13,6 +13,7 @@ export function GameRoute() {
   const roomId = params.get('room') ?? undefined
   const bot = params.get('bot') ?? undefined
   const seat = params.get('seat') ?? undefined
+  const minutes = params.get('minutes') ?? undefined
   const game = getGame(gameId)
   const loader = game && game.status === 'available' ? engines[game.id] : undefined
   const Engine = useMemo(() => (loader ? lazy(loader) : null), [loader])
@@ -21,8 +22,8 @@ export function GameRoute() {
 
   if (Engine) {
     return (
-      <Suspense fallback={<p className={styles.loading}>Connecting…</p>}>
-        <Engine gameId={game.id} roomId={roomId} bot={bot} seat={seat} />
+      <Suspense fallback={<p className={styles.loading}>Loading…</p>}>
+        <Engine gameId={game.id} roomId={roomId} bot={bot} seat={seat} minutes={minutes} />
       </Suspense>
     )
   }
@@ -47,7 +48,7 @@ export function GameRoute() {
           <dd>Coming soon</dd>
         </div>
       </dl>
-      <p className={styles.note}>We’re still building this table. It will show up here the moment it’s ready.</p>
+      <p className={styles.note}>You can’t play this game yet.</p>
     </article>
   )
 }

@@ -54,26 +54,25 @@
   gap: var(--space-5);
 }
 
-/* Chess uses the whole window width, not the page's 1120px column: the board is limited by the room beside it. The
-   margin keeps the wider table centred on the window. */
+/* Chess (data-wide): the board is as tall as the window allows and one column stands beside it. The two are a group in
+   the middle of the page, and the top bar is exactly as wide as the group, so every edge lines up.
+   --chess-board is measured (see useBoardFit); the clamp is only for the first frame. The 3D stage is 4:3. */
 .table[data-wide] {
-  --gutter: 48px;
-  width: min(calc(100vw - var(--gutter)), 1760px);
-  margin-left: calc((100% - min(calc(100vw - var(--gutter)), 1760px)) / 2);
+  --board-w: var(--chess-board, clamp(320px, calc(100dvh - 90px), 1000px));
+  --panel-w: 340px;
+  --group-gap: var(--space-5);
+  gap: var(--space-3);
+  width: min(100%, var(--board-w));
+  margin-inline: auto;
 }
 
-@media (max-width: 719px) {
-  .table[data-wide] {
-    --gutter: 24px;
-  }
+.table[data-wide][data-view='3d'] {
+  --board-w: calc(var(--chess-board, clamp(320px, calc(100dvh - 90px), 1000px)) * 4 / 3);
 }
 
-/* Beside the sidebar the page area already spans the window, so the wide table simply fills it (sizing from the full
-   window width would slide it under the sidebar). */
-@media (min-width: 720px) {
+@media (min-width: 1000px) {
   .table[data-wide] {
-    width: 100%;
-    margin-left: 0;
+    width: min(100%, calc(var(--board-w) + var(--group-gap) + var(--panel-w)));
   }
 }
 
@@ -132,24 +131,238 @@
 .cols {
   display: grid;
   gap: var(--space-5);
-  /* The moves card and the chat card share one width and one height. */
-  --panel-w: 330px;
   --panel-height: 420px;
-  /* The chess moves card. Stacked under the board on a narrow window it only needs to show a few lines. */
-  --moves-height: 240px;
 }
 
-/* Chess (data-side="right") puts the side panel with the moves right of the board: board, side panel, chat. */
-.cols[data-side='right'] .play {
-  order: 1;
+/* Below 1000px the column goes under the board. */
+.cols[data-side='right'] {
+  gap: var(--group-gap);
 }
 
-.cols[data-side='right'] .side {
-  order: 2;
+@media (min-width: 1000px) {
+  .cols[data-side='right'] {
+    grid-template-columns: minmax(0, 1fr) var(--panel-w);
+    align-items: start;
+  }
 }
 
-.cols[data-side='right'] .chatBox {
-  order: 3;
+/* With the two players (data-players): on a narrow screen one line of things, the board between its players. */
+.cols[data-players] {
+  grid-template-areas:
+    'top'
+    'board'
+    'bottom'
+    'panel';
+  gap: var(--space-2);
+}
+
+.playerTop {
+  grid-area: top;
+  min-width: 0;
+}
+
+.playerBottom {
+  grid-area: bottom;
+  min-width: 0;
+}
+
+.cols[data-players] .play {
+  grid-area: board;
+}
+
+/* The moves and the chat as tabs, then the buttons. */
+.column {
+  display: flex;
+  grid-area: panel;
+  flex-direction: column;
+  min-width: 0;
+  margin-top: var(--space-2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+/* The game's buttons. */
+.actions {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.actions > button {
+  flex: 1;
+}
+
+.actions > .menuWrap {
+  margin-left: auto;
+}
+
+/* Beside the board it is one column: a player at each end and everything else between them. The middle takes no height
+   of its own, so the column is exactly as tall as the board however many moves there are. */
+@media (min-width: 1000px) {
+  .cols[data-players],
+  .cols[data-players][data-inviting] {
+    grid-template-areas:
+      'board top'
+      'board panel'
+      'board bottom';
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 0 var(--group-gap);
+    align-items: stretch;
+  }
+
+  .cols[data-players] .play {
+    align-self: start;
+  }
+
+  .playerTop,
+  .playerBottom,
+  .column {
+    margin: 0;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 0;
+  }
+
+  .playerTop {
+    border-bottom: 0;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  }
+
+  .playerBottom {
+    border-top: 0;
+    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  }
+
+  .column {
+    height: 0;
+    min-height: 100%;
+  }
+}
+
+/* Under the board the invite would be out of sight, so it goes above. */
+@media (max-width: 999px) {
+  .cols[data-inviting] {
+    grid-template-areas:
+      'panel'
+      'top'
+      'board'
+      'bottom';
+  }
+
+  .cols[data-inviting] .column {
+    margin: 0 0 var(--space-2);
+  }
+}
+
+/* On a phone the board goes from edge to edge (the page's padding is --space-4). */
+@media (max-width: 719px) {
+  .cols[data-players] .play {
+    width: calc(100% + 2 * var(--space-4));
+    max-width: none;
+    margin-inline: calc(-1 * var(--space-4));
+  }
+}
+
+.column > .under {
+  min-height: 0;
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.column > .under:empty {
+  padding: 0;
+  border: 0;
+}
+
+.invitePanel {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5);
+}
+
+.invitePanel > .muted {
+  margin-top: calc(-1 * var(--space-2));
+}
+
+.invitePanel .code {
+  justify-content: space-between;
+}
+
+.panelTitle {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.tabs {
+  display: flex;
+  flex: none;
+  padding: 0 var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 44px;
+  padding: 0 var(--space-3);
+  background: none;
+  border: 0;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.tab[aria-selected='true'] {
+  box-shadow: inset 0 -2px 0 var(--accent);
+  color: var(--text);
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+/* On a narrow screen the line of moves needs no heading. */
+@media (max-width: 999px) {
+  .tabHeading {
+    display: none;
+  }
+}
+
+.tabPanel .chatBody {
+  min-height: 360px;
+}
+
+@media (min-width: 1000px) {
+  .tabPanel .chatBody {
+    min-height: 0;
+  }
+}
+
+.tabHeading {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.tabPanel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .side {
@@ -171,25 +384,9 @@
     --panel-height: clamp(380px, calc(100dvh - 300px), 640px);
   }
 
-  /* Chess: the moves and chat cards are exactly as tall as the board and start where it starts. The height is the same
-     formula as the board's (.play[data-wide] below); the offset is the player strip above the board (a 36px picture
-     and an 8px gap, see .avatar and .area in Chess.module.css). */
-  .cols[data-side='right'] {
-    grid-template-columns: minmax(0, 1fr) var(--panel-w) var(--panel-w);
-    --panel-height: var(--chess-board, clamp(480px, calc(100dvh - 268px), 1000px));
-    --moves-height: var(--panel-height);
-  }
-
-  .cols[data-side='right'] .side,
-  .cols[data-side='right'] .chatBox {
-    margin-top: calc(36px + var(--space-2));
-  }
-
   .side {
     grid-template-columns: 1fr;
   }
-
-  /* The chat's column stays reserved when the chat is collapsed, so the board never moves when it opens or closes. */
 
   .chatBox {
     position: sticky;
@@ -216,58 +413,8 @@
   margin: 0 auto;
 }
 
-/* Chess: the board takes the window's height, within 480px and 1000px wide. What is above and below it is the top bar,
-   the toolbar row, the two name strips and the gaps between them: measured at about 260px in a real browser, plus a
-   little air. (The page's own padding above and below is trimmed for this table in AppShell.module.css.) */
 .play[data-wide] {
-  max-width: var(--chess-board, clamp(480px, calc(100dvh - 268px), 1000px));
-}
-
-/* On a wide window the chess dock stands beside the board, so the column makes room for it. */
-@media (min-width: 1100px) {
-  .play[data-wide] {
-    padding-right: 108px;
-    max-width: calc(var(--chess-board, clamp(480px, calc(100dvh - 268px), 1000px)) + 108px);
-  }
-}
-
-/* The wide (chess) table packs its rows a little closer, so the board can be taller. */
-.table[data-wide] {
-  gap: var(--space-3);
-}
-
-/* Nothing is reserved under the board for notices: they take room only when there is one to show. */
-.play[data-wide] .under {
-  min-height: 0;
-}
-
-/* Chess on a medium window: two 330px panels beside the board would squeeze it, so the moves and the chat share one
-   column. The moves card is short on top; the chat fills the rest of the board's height under it. */
-@media (min-width: 1100px) and (max-width: 1499px) {
-  .cols[data-side='right'] {
-    grid-template-columns: minmax(0, 1fr) var(--panel-w);
-    grid-template-rows: auto 1fr;
-    --panel-w: 300px;
-    --moves-height: 220px;
-  }
-
-  .cols[data-side='right'] .play {
-    grid-column: 1;
-    grid-row: 1 / span 2;
-  }
-
-  .cols[data-side='right'] .side {
-    grid-column: 2;
-    grid-row: 1;
-  }
-
-  .cols[data-side='right'] .chatBox {
-    grid-column: 2;
-    grid-row: 2;
-    margin-top: 0;
-    height: calc(var(--panel-height) - var(--moves-height) - var(--space-6));
-    min-height: 300px;
-  }
+  max-width: var(--board-w);
 }
 
 /* ---------- Scores ---------- */
@@ -426,7 +573,7 @@
   padding: 10px var(--space-5);
   background: var(--surface-raised);
   border: 1px solid var(--border-strong);
-  border-radius: 999px;
+  border-radius: var(--game-radius, 999px);
   box-shadow: var(--shadow-card);
   color: var(--text);
   font-weight: 600;
@@ -443,8 +590,8 @@
   min-width: 20px;
   padding: 0 6px;
   background: var(--accent);
-  border-radius: 999px;
-  color: #fff;
+  border-radius: var(--game-radius, 999px);
+  color: var(--accent-text);
   font-size: 12px;
   text-align: center;
 }
@@ -498,7 +645,7 @@
   transition: transform var(--duration) var(--ease), box-shadow var(--duration) var(--ease), border-color var(--duration) var(--ease);
 }
 
-.choice:hover:not(:disabled),
+.choice:hover,
 .choice:focus-visible {
   transform: scale(1.01);
   border-color: transparent;
@@ -507,11 +654,6 @@
 
 .choice:focus-visible {
   outline: none;
-}
-
-.choice:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
 }
 
 .choiceTitle {
@@ -613,7 +755,7 @@
   padding: 0;
   background: var(--overlay);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--game-radius, 12px);
   color: var(--text);
   cursor: pointer;
   transition:
@@ -646,6 +788,41 @@
   }
 }
 
+/* The "⋯" button and the menu it opens. */
+.menuWrap {
+  position: relative;
+}
+
+.menu {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  display: grid;
+  min-width: 180px;
+  padding: var(--space-1);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--game-shadow, var(--shadow-card));
+}
+
+.menuItem {
+  padding: var(--space-2) var(--space-3);
+  background: none;
+  border: 0;
+  border-radius: 2px;
+  color: var(--text);
+  font-size: 14px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.menuItem:hover {
+  background: var(--overlay);
+}
+
 /* The flat board's wrapper. It is as wide as the board always was; it only gives a capture something to aim at. */
 .boardCapture {
   width: 100%;
@@ -658,15 +835,8 @@
   max-width: 780px;
 }
 
-/* The 3D chess stage (4:3) is as tall as the flat board would be, plus the dock's column on a wide window. */
 .play[data-wide][data-view='3d'] {
-  max-width: calc(var(--chess-board, clamp(480px, calc(100dvh - 268px), 1000px)) * 4 / 3);
-}
-
-@media (min-width: 1100px) {
-  .play[data-wide][data-view='3d'] {
-    max-width: calc(var(--chess-board, clamp(480px, calc(100dvh - 268px), 1000px)) * 4 / 3 + 108px);
-  }
+  max-width: var(--board-w);
 }
 
 .stage {
@@ -674,7 +844,7 @@
   width: 100%;
   aspect-ratio: 4 / 3;
   overflow: hidden;
-  background: radial-gradient(70% 60% at 50% 30%, rgb(116 51 214 / 0.2), transparent 70%), #070a12;
+  background: #0f1012;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   touch-action: none;
@@ -738,6 +908,15 @@
   pointer-events: auto;
 }
 
+.stageTools {
+  position: absolute;
+  right: var(--space-3);
+  bottom: var(--space-3);
+  z-index: 3;
+  display: flex;
+  gap: var(--space-2);
+}
+
 .stageTool {
   position: relative;
   display: inline-flex;
@@ -754,7 +933,7 @@
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  backdrop-filter: blur(8px);
+  backdrop-filter: var(--game-blur, blur(8px));
   transition: background-color var(--duration) var(--ease);
 }
 
@@ -775,7 +954,7 @@
   height: 18px;
   padding: 0 5px;
   background: #ff4d5e;
-  border-radius: 9px;
+  border-radius: var(--game-radius, 9px);
   color: #fff;
   font-size: 11px;
   font-weight: 700;
@@ -798,7 +977,7 @@
   border: 1px solid #2d3652;
   border-radius: var(--radius-lg);
   color: #fff;
-  backdrop-filter: blur(12px);
+  backdrop-filter: var(--game-blur, blur(12px));
   overflow: hidden;
   /* The chat styles use the app's colours; keep them readable on this dark panel in either theme. */
   --text: #ffffff;
@@ -808,10 +987,10 @@
   --border: #2d3652;
   --border-strong: #3d4768;
   --surface-sunken: #0d1220;
-  --accent: #7433d6;
-  --accent-bright: #b57cff;
-  --accent-soft: rgb(138 77 255 / 0.22);
-  --accent-text: #fff;
+  --accent: var(--stage-accent, #7433d6);
+  --accent-bright: var(--stage-accent, #b57cff);
+  --accent-soft: var(--stage-accent-soft, rgb(138 77 255 / 0.22));
+  --accent-text: var(--stage-accent-text, #fff);
   --focus: #fff;
 }
 
@@ -934,7 +1113,7 @@
   margin-bottom: var(--space-3);
   padding: 6px 14px 6px 11px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--game-radius, 999px);
   background: color-mix(in srgb, var(--text) 5%, transparent);
   color: var(--text-muted);
   font-size: 13px;
@@ -966,14 +1145,14 @@
   gap: 2px;
   padding: 4px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--game-radius, 999px);
   background: color-mix(in srgb, var(--text) 5%, transparent);
 }
 
 .viewChoiceItem {
   padding: 7px 16px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--game-radius, 999px);
   background: none;
   color: var(--text-faint);
   font-size: 14px;
@@ -1018,7 +1197,7 @@
   gap: 10px;
   aspect-ratio: 1;
   padding: var(--space-4);
-  border-radius: 22px;
+  border-radius: var(--game-radius, 22px);
   text-align: center;
 }
 

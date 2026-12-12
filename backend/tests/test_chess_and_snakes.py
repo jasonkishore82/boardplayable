@@ -159,11 +159,7 @@ def test_chess_room_seats_moves_and_rematch_swaps_colours(client):  # noqa: F811
     with connect(client, "chess:r1", "a", "ada") as a, connect(client, "chess:r1", "b", "bo") as b:
         state = next_of(b, "state")["game"]
         assert state["seats"]["white"]["username"] == "ada" and state["seats"]["black"]["username"] == "bo"
-
-        a.send_json({"type": "move", "from": "e2", "to": "e4"})
-        assert "Start game" in next_of(a, "error")["message"]
-        b.send_json({"type": "start"})
-        assert next_of(a, "state")["game"]["live"] is True
+        assert state["live"] is True
 
         b.send_json({"type": "move", "from": "e7", "to": "e5"})
         assert "not your turn" in next_of(b, "error")["message"]
@@ -190,3 +186,83 @@ def test_snakes_room_rolls_for_the_player_whose_turn_it_is(client):  # noqa: F81
         game = next_of(b, "state")["game"]
         assert game["last"]["seat"] == "red" and game["turn"] == "blue"
         assert 1 <= game["last"]["roll"] <= 6
+
+
+class FakeTime:
+    def __init__(self):
+        self.t = 1000.0
+
+    def __call__(self):
+        return self.t
+
+
+def clocked(minutes=1):
+    g = Chess()
+    g.now = FakeTime()
+    g.set_clock(minutes)
+    g.start()
+    return g
+
+
+def test_chess_clock_waits_for_the_first_move_then_charges_the_side_to_move():
+    g = clocked()
+    assert g.view()["clock"] == {"control": 60, "white": 60000, "black": 60000, "running": None}
+    g.now.t += 30  # White's first move is free
+    g.apply({"from": "e2", "to": "e4"}, "white")
+    g.now.t += 20
+    clock = g.view()["clock"]
+    assert clock["running"] == "black" and clock["black"] == 40000 and clock["white"] == 60000
+    g.apply({"from": "e7", "to": "e5"}, "black")
+    assert g.view()["clock"]["black"] == 40000 and g.view()["clock"]["running"] == "white"
+
+
+def test_chess_runs_out_of_time():
+    g = clocked()
+    g.apply({"from": "e2", "to": "e4"}, "white")
+    g.now.t += 59
+    assert not g.check_time()
+    g.now.t += 2
+    assert g.check_time()
+    assert g.winner == "white" and g.reason == "timeout" and g.view()["clock"]["black"] == 0
+
+
+def test_chess_a_move_after_the_flag_falls_loses():
+    g = clocked()
+    g.apply({"from": "e2", "to": "e4"}, "white")
+    g.now.t += 61
+    g.apply({"from": "e7", "to": "e5"}, "black")
+    assert g.winner == "white" and g.history == ["e4"]
+
+
+def test_chess_clock_choice_is_locked_after_the_first_move_and_can_be_off():
+    g = clocked(0)
+    assert g.view()["clock"] is None
+    g.apply({"from": "e2", "to": "e4"}, "white")
+    assert g.time_left() is None
+    with pytest.raises(MoveError):
+        g.set_clock(5)
+    with pytest.raises(MoveError):
+        Chess().set_clock(7)
+
+
+def test_chess_room_players_pick_the_clock_before_the_first_move(client):  # noqa: F811
+    with connect(client, "chess:clk", "a", "ada") as a, connect(client, "chess:clk", "b", "bo") as b:
+        assert next_of(b, "state")["game"]["clock"]["control"] == 600  # 10 minutes unless the players pick
+        a.send_json({"type": "clock", "minutes": 3})
+        game = next_of(b, "state")["game"]
+        while game["clock"]["control"] != 180:
+            game = next_of(b, "state")["game"]
+        assert game["clock"]["white"] == game["clock"]["black"] == 180000
+        a.send_json({"type": "clock", "minutes": 4})
+        assert "time controls" in next_of(a, "error")["message"]
+
+
+def test_chess_sends_each_move_as_squares_and_forgets_them_on_a_rematch():
+    g = Chess()
+    g.start()
+    g.apply({"from": "e2", "to": "e4"}, "white")
+    g.apply({"from": "e7", "to": "e5"}, "black")
+    assert g.view()["history"] == ["e4", "e5"] and g.view()["path"] == ["e2e4", "e7e5"]
+    g.resign("white")
+    g.rematch()
+    assert g.view()["path"] == []

@@ -1,6 +1,13 @@
 """Chess rules for a live room. The python-chess library referees every move (check, castling, en passant,
-promotion, mate and draws); this class only adds seats, scores and rematches around it."""
+promotion, mate and draws); this class only adds seats, scores, rematches and the clock around it.
 
+The clock: each side gets the same number of minutes for the whole game (or there is no clock). It does not run
+for White's first move; from then on the side to move uses up its time. A side whose time runs out loses, unless
+the other side has too little left to ever checkmate, which makes it a draw. The room calls `check_time` when the
+time of the side to move should be up, so a player can lose on time without anyone moving.
+"""
+
+import time
 from typing import Any
 
 import chess
@@ -17,12 +24,17 @@ REASONS = {
 }
 
 
+CLOCK_MINUTES = (0, 1, 3, 5, 10, 15, 30)  # 0 means no clock
+DEFAULT_MINUTES = 10
+
+
 class Chess:
     SEATS = ("white", "black")
     SUPPORTS_BOT = True
     SWAP_ON_REMATCH = True  # the players trade colours each round
     CHOOSE_SEAT = True  # a player may pick white or black until the first move of a round
-    NEEDS_START = True  # the first round waits for a player to press "Start game"
+    WAITS_FOR_PLAYERS = True  # the room calls start() as soon as both seats are taken
+    BOT_CHATS = False  # the computer does not greet the player or comment on the result
 
     def __init__(self) -> None:
         self.board = chess.Board()
@@ -32,10 +44,15 @@ class Chess:
         self.round = 1
         self.moves = 0
         self.history: list[str] = []  # this round's moves, e.g. ["e4", "e5", "Nf3"]
+        self.path: list[str] = []  # the same moves as squares, e.g. ["e2e4", "e7e5"], to step back through the game
         self.scores = {"white": 0, "black": 0, "draw": 0}
-        # False until a player presses "Start game". Moves are refused and the computer waits until then.
+        # False until both seats are taken. Moves are refused and the computer waits until then.
         # A rematch begins at once, since "Play again" is itself the start.
         self.live = False
+        self.now = time.monotonic  # tests replace this to move time on
+        self.control = DEFAULT_MINUTES * 60  # seconds each side gets; 0 means no clock
+        self.remaining = {"white": float(self.control), "black": float(self.control)}
+        self.running_since: float | None = None  # when the side to move's clock started, while it runs
 
     @property
     def turn(self) -> str:
@@ -53,7 +70,7 @@ class Chess:
     def apply(self, data: dict[str, Any], seat: str) -> None:
         origin, target, promotion = data.get("from"), data.get("to"), data.get("promotion", "q")
         if not self.live:
-            raise MoveError("Press Start game first.")
+            raise MoveError("Wait for an opponent to join first.")
         if self.winner:
             raise MoveError("The game is over. Start a rematch.")
         if seat != self.turn:
@@ -69,17 +86,61 @@ class Chess:
             move = chess.Move.from_uci(origin + target + promotion)
         if move not in self.board.legal_moves:
             raise MoveError("That move isn't allowed.")
+        if self.check_time():
+            return  # the flag fell before this move arrived
+        self._stop_clock()
 
         san = self.board.san(move)  # must be worked out before the move is played
         self.board.push(move)
         self.moves += 1
         self.history.append(san)
+        self.path.append(move.uci())
         self.last = (origin, target)
         outcome = self.board.outcome()
         if outcome:
             self.winner = "draw" if outcome.winner is None else ("white" if outcome.winner else "black")
             self.reason = REASONS.get(outcome.termination, "a draw")
             self.scores[self.winner] += 1
+        elif self.control:
+            self.running_since = self.now()
+
+    def _stop_clock(self) -> None:
+        """Charge the side to move for the time it has used, and stop its clock."""
+        if self.running_since is not None:
+            self.remaining[self.turn] = max(0.0, self.remaining[self.turn] - (self.now() - self.running_since))
+            self.running_since = None
+
+    def time_left(self) -> float | None:
+        """Seconds the side to move has left while its clock runs, else None."""
+        if self.running_since is None or self.winner:
+            return None
+        return self.remaining[self.turn] - (self.now() - self.running_since)
+
+    def check_time(self) -> bool:
+        """End the game if the side to move has run out of time. Returns True when it did."""
+        left = self.time_left()
+        if left is None or left > 0:
+            return False
+        loser = self.turn
+        self._stop_clock()
+        self.remaining[loser] = 0.0
+        other = "black" if loser == "white" else "white"
+        if self.board.has_insufficient_material(chess.WHITE if other == "white" else chess.BLACK):
+            self.winner, self.reason = "draw", "timeout with too little material to win"
+        else:
+            self.winner, self.reason = other, "timeout"
+        self.scores[self.winner] += 1
+        return True
+
+    def set_clock(self, minutes: Any) -> None:
+        """Choose the time each side gets. Only before the first move of a round."""
+        if self.moves > 0 or self.winner:
+            raise MoveError("The clock can only be changed before the first move.")
+        if minutes not in CLOCK_MINUTES:
+            raise MoveError("Pick one of the time controls.")
+        self.control = minutes * 60
+        self.remaining = {"white": float(self.control), "black": float(self.control)}
+        self.running_since = None
 
     def bot_move(self, bot: Any, seat: str) -> dict[str, Any]:
         """Ask a computer opponent for its move. A bot that picks an illegal move plays the first legal one."""
@@ -97,6 +158,7 @@ class Chess:
             raise MoveError("The game hasn't started yet.")
         if self.winner:
             raise MoveError("The game is over.")
+        self._stop_clock()
         self.winner = "black" if seat == "white" else "white"
         self.reason = "resignation"
         self.scores[self.winner] += 1
@@ -112,7 +174,10 @@ class Chess:
         self.board = chess.Board()
         self.winner, self.reason, self.last, self.moves = None, None, None, 0
         self.history = []
+        self.path = []
         self.live = True
+        self.remaining = {"white": float(self.control), "black": float(self.control)}
+        self.running_since = None
         # The room swaps the seats, so the scores follow the players.
         self.scores["white"], self.scores["black"] = self.scores["black"], self.scores["white"]
 
@@ -131,7 +196,25 @@ class Chess:
             "last": list(self.last) if self.last else None,
             "check": chess.square_name(king) if king is not None and self.board.is_check() else None,
             "history": list(self.history),
+            "path": list(self.path),
             "round": self.round,
             "scores": dict(self.scores),
             "live": self.live,
+            "clock": self._clock_view(),
+        }
+
+    def _clock_view(self) -> dict[str, Any] | None:
+        """Milliseconds left per side as of now, and whose clock is running. The browser counts down between
+        updates. None when the game has no clock."""
+        if not self.control:
+            return None
+        left = dict(self.remaining)
+        running = self.turn if self.running_since is not None and not self.winner else None
+        if running:
+            left[running] = max(0.0, self.time_left() or 0.0)
+        return {
+            "control": self.control,
+            "white": round(left["white"] * 1000),
+            "black": round(left["black"] * 1000),
+            "running": running,
         }

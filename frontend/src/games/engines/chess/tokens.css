@@ -1,0 +1,165 @@
+/* Chess design tokens (redesign Phase 0, see docs/chess-design/DIRECTION.md).
+
+   Imported by the chess engine (index.tsx), which puts `data-chess` on the chess page's root and on anything it draws
+   outside that root, such as the resign dialog. Everything is scoped to [data-chess] so the rest of the app keeps its own tokens.
+
+   Board theme: set data-board="slate" | "walnut" | "sage" on the same element (slate is the default).
+   Light mode follows the app's [data-theme='light'] on <html>. */
+
+[data-chess] {
+  /* Neutral palette: warm greys, no tint. */
+  --c-bg: #121211;
+  --c-surface: #1a1a19;
+  --c-surface-2: #222220; /* hovered rows, the active tab, the clock that is not running */
+  --c-line: #2e2e2b; /* 1px dividers and borders */
+  --c-line-strong: #43433f;
+  --c-text: #ecebe6;
+  --c-text-2: #a19f98; /* secondary text: ratings, labels, move numbers */
+  --c-text-3: #6c6a64; /* disabled, placeholders */
+
+  /* The one accent: brass. Primary button, focus ring, the selected option, the running clock's edge. */
+  --c-accent: #d4a24c;
+  --c-accent-hover: #e0b363;
+  --c-on-accent: #17140e;
+
+  /* State colours. These are not accents: each means one thing only. */
+  --c-danger: #e5534b; /* low time, resign confirmation */
+  --c-win: #6fb26f; /* a rating gain */
+  --c-loss: #e5534b; /* a rating loss */
+
+  /* Radii: only these two. The board itself has none. */
+  --r-1: 2px; /* chips, inputs, the move-list highlight, square overlays */
+  --r-2: 6px; /* buttons, panels, menus */
+
+  /* The one elevation, for things that float over the page: menus, the promotion picker. Nothing else has a shadow. */
+  --elev: 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 16px rgb(0 0 0 / 0.28);
+
+  /* Type: Inter, a 1.2 scale. Clocks and move numbers use tabular numerals so digits don't jump. */
+  --f-sans: 'Inter Variable', Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --f-12: 12px; /* coordinates, labels in caps */
+  --f-13: 13px; /* move list, secondary text */
+  --f-15: 15px; /* body, buttons, names */
+  --f-18: 18px; /* panel headings */
+  --f-24: 24px; /* result line */
+  --f-32: 32px; /* clocks */
+  --f-num: tabular-nums;
+
+  /* Spacing on a 4px grid. */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+
+  /* Motion: only to explain a change of state (a piece moving). No loops, no pulses. */
+  --m-move: 140ms;
+  --m-ui: 100ms;
+  --m-ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Board, slate theme (default). */
+  --b-light: #dfe3e6;
+  --b-dark: #8a98a5;
+  --b-coord-on-light: #6f7d8a; /* coordinates use the other square's colour */
+  --b-coord-on-dark: #eef1f3;
+  --b-last: rgb(212 162 76 / 0.45); /* last move: the accent, mixed into the square */
+  --b-select: rgb(212 162 76 / 0.6);
+  --b-hint: rgb(20 20 20 / 0.22); /* legal-move dots and capture rings */
+  --b-check: radial-gradient(circle, rgb(229 83 75 / 0.9) 0%, rgb(229 83 75 / 0.5) 45%, transparent 75%);
+
+  color-scheme: dark; /* scrollbars and native controls */
+  font-family: var(--f-sans);
+  color: var(--c-text);
+}
+
+[data-chess][data-board='walnut'] {
+  --b-light: #ecd9b9;
+  --b-dark: #a87b55;
+  --b-coord-on-light: #a87b55;
+  --b-coord-on-dark: #ecd9b9;
+}
+
+[data-chess][data-board='sage'] {
+  --b-light: #e5e8dc;
+  --b-dark: #7f9a76;
+  --b-coord-on-light: #7f9a76;
+  --b-coord-on-dark: #e5e8dc;
+}
+
+/* Light mode: same structure, inverted neutrals. The accent darkens so it keeps contrast on white. */
+[data-theme='light'] [data-chess],
+[data-chess][data-theme='light'] {
+  color-scheme: light;
+  --c-bg: #f4f3ef;
+  --c-surface: #ffffff;
+  --c-surface-2: #ecebe6;
+  --c-line: #e0dfd9;
+  --c-line-strong: #c8c6bf;
+  --c-text: #1b1a17;
+  --c-text-2: #66645d;
+  --c-text-3: #9c9a93;
+  --c-accent: #8f6418; /* 5.2:1 with white text */
+  --c-accent-hover: #7d5714;
+  --c-on-accent: #ffffff;
+  --c-danger: #c7372f;
+  --c-win: #3f8a3f;
+  --c-loss: #c7372f;
+  --elev: 0 1px 2px rgb(0 0 0 / 0.08), 0 6px 16px rgb(0 0 0 / 0.1);
+}
+
+[data-chess] * {
+  scrollbar-width: thin;
+}
+
+/* The app's own tokens (src/styles/tokens.css), pointed at the chess ones. The shared parts of the page (buttons, the
+   room's top bar, chat, the result card) use these names, so they take the chess look here and keep their own look in
+   every other game. */
+[data-chess] {
+  --font-sans: var(--f-sans);
+  --font-display: var(--f-sans);
+
+  --bg: var(--c-bg);
+  --surface: var(--c-surface);
+  --surface-raised: var(--c-surface);
+  --surface-sunken: var(--c-surface-2);
+  --border: var(--c-line);
+  --border-strong: var(--c-line-strong);
+  --text: var(--c-text);
+  --text-muted: var(--c-text-2);
+  --text-faint: var(--c-text-2);
+  --heading-from: var(--c-text);
+  --heading-to: var(--c-text);
+
+  --accent: var(--c-accent);
+  --accent-hover: var(--c-accent-hover);
+  --accent-bright: var(--c-accent);
+  --accent-text: var(--c-on-accent);
+  --accent-soft: color-mix(in srgb, var(--c-accent) 22%, transparent);
+  --gold: var(--c-accent);
+  --danger: var(--c-danger);
+  --danger-soft: color-mix(in srgb, var(--c-danger) 14%, transparent);
+  --focus: var(--c-accent);
+
+  --overlay: var(--c-surface-2);
+  --overlay-strong: var(--c-line);
+  --btn2-from: var(--c-surface-2);
+  --btn2-to: var(--c-surface-2);
+
+  --radius-sm: var(--r-2);
+  --radius: var(--r-2);
+  --radius-lg: var(--r-2);
+  --shadow-card: none;
+  --glow-accent: none;
+
+  /* Hooks in the shared styles. Each has the other games' value as its fallback there, so only chess sets them. */
+  --game-radius: var(--r-2); /* replaces the pills and the larger corners */
+  --game-blur: none; /* replaces the glass blur behind cards */
+  --game-shadow: var(--elev); /* replaces the deep drop shadows */
+  --game-pop: 0ms; /* how long cards take to fade or rise in */
+  --stage-accent: #d4a24c; /* the chat over the full-screen 3D board, which is dark in both modes */
+  --stage-accent-soft: rgb(212 162 76 / 0.22);
+  --stage-accent-text: #17140e;
+  --btn-primary: var(--c-accent);
+  --btn-primary-hover: var(--c-accent-hover);
+  --btn-primary-text: var(--c-on-accent);
+}

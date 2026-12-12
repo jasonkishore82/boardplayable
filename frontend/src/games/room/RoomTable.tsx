@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthProvider'
 import { Button } from '../../components/Button'
 import { ChatView, type ChatLine } from '../../components/chat/ChatView'
-import { playerAvatarUrls } from '../../lib/avatars'
+import { isBotId, playerAvatarUrls } from '../../lib/avatars'
 import { hasScene } from '../../three/scenes'
 import { recordGame } from '../../lib/gameHistory'
 import {
@@ -17,13 +17,17 @@ import {
   type PdfRound,
 } from './export'
 import { BackArrow } from './BackArrow'
+import { InvitePanel } from './InvitePanel'
 import { describeResult } from './result'
 import { ResultCard } from './ResultCard'
+import { SideTabs } from './SideTabs'
+import { TableMenu } from './TableMenu'
 import { TableViewContext, readSavedView, saveView, type ViewMode } from './tableView'
 import { useRoom } from './useRoom'
 import styles from './Room.module.css'
 
-export type Seat = { id: string; username: string | null } | null
+/** `rating` is the player's Elo rating, sent in rated games only (null while it is still loading). */
+export type Seat = { id: string; username: string | null; rating?: number | null } | null
 
 /** What every game's state has in common. The rest is up to the game. */
 export type RoomGame = {
@@ -46,16 +50,27 @@ type Props<State extends RoomGame> = {
   gameId: string
   title: string
   code: string
-  /** Computer opponent to play ("easy", "medium", "jkw"). Only takes effect when this player opens the room. */
+  /** Computer opponent to play (e.g. "easy", "medium"). Only takes effect when this player opens the room. */
   bot?: string
   /** The side the player asked for in the lobby. Only used when they are given a seat. */
   seat?: string
-  /** Give the board more room (chess). */
+  /** Minutes each side gets, in games with a clock. Only takes effect when this player opens the room. */
+  minutes?: string
+  /** The chess layout: a board as tall as the window with one column beside it. From the top the column holds `top`,
+      the invite until an opponent joins and then the side panel and the chat as tabs, the buttons, and `bottom`. On a
+      narrow screen `top` and `bottom` go directly above and below the board. */
   wide?: boolean
+  /** With `wide`: the player across the board, and the one on this side of it. */
+  top?: (context: TableContext<State>) => ReactNode
+  bottom?: (context: TableContext<State>) => ReactNode
+  /** With `wide`: a line above the tabs, such as the result. */
+  status?: (context: TableContext<State>) => ReactNode
   /** Heading of the side panel. */
   sideTitle?: string | null
   /** The scores, shown in the side panel next to the board. */
   scores?: (context: TableContext<State>) => ReactNode
+  /** Extra buttons before the exports (chess puts Resign here). With `wide` they are at the foot of the column. */
+  actions?: (context: TableContext<State>) => ReactNode
   /** Renders the board and anything that belongs above it. */
   children: (context: TableContext<State>) => ReactNode
 }
@@ -67,13 +82,18 @@ export function RoomTable<State extends RoomGame>({
   code,
   bot,
   seat,
+  minutes,
   wide,
+  top,
+  bottom,
   sideTitle = 'Scores',
   scores,
+  status: statusLine,
+  actions,
   children,
 }: Props<State>) {
   const { user } = useAuth()
-  const { status, players, game, chat, notice, failure, send } = useRoom<State>(`${gameId}:${code}`, { bot, seat })
+  const { status, players, game, chat, notice, failure, send } = useRoom<State>(`${gameId}:${code}`, { bot, seat, minutes })
   const [copied, setCopied] = useState(false)
   const [codeCopied, setCodeCopied] = useState(false)
   const [moveError, setMoveError] = useState('')
@@ -83,8 +103,9 @@ export function RoomTable<State extends RoomGame>({
   const playRef = useRef<HTMLElement>(null)
   const [exporting, setExporting] = useState<'png' | 'pdf' | null>(null)
   const [exportError, setExportError] = useState('')
-  // The chat starts open. Hidden, it becomes a "Chat" button in the corner with a count of unread messages.
-  const [chatOpen, setChatOpen] = useState(true)
+  // Hidden, the chat becomes a "Chat" button in the corner with a count of unread messages. In the wide layout it is a
+  // tab, and the side panel is the one showing at first.
+  const [chatOpen, setChatOpen] = useState(!wide)
   const [seenCount, setSeenCount] = useState(0)
   const [resultOpen, setResultOpen] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)
@@ -192,7 +213,13 @@ export function RoomTable<State extends RoomGame>({
     system: m.system,
   }))
 
-  const unread = chatOpen ? 0 : Math.max(0, chat.length - seenCount)
+  // The wide layout shows the invite until an opponent has sat down. Once moves are played the seat is kept for them.
+  const inviting = !!wide && !!game && !game.winner && !game.history?.length && seats.some((who) => !who)
+  // Nobody reads the chat in a game against the computer.
+  const againstBot = seats.some((who) => isBotId(who?.id))
+
+  // Notes from the room ("Game 2 started") are not messages to catch up on.
+  const unread = chatOpen ? 0 : chat.slice(seenCount).filter((m) => !m.system).length
 
   function showChat(open: boolean) {
     setChatOpen(open)
@@ -280,7 +307,13 @@ export function RoomTable<State extends RoomGame>({
   }
 
   async function copyInvite() {
-    const link = `${window.location.origin}/games/${gameId}?room=${code}`
+    // The room closes when its only player drops out, such as a phone switching apps to send this link. The link carries
+    // the host's time and leaves them their side, so the game is the same if the friend gets here first.
+    const params = new URLSearchParams({ room: code })
+    const otherSeat = game && seat && seat in game.seats ? Object.keys(game.seats).find((name) => name !== seat) : undefined
+    if (otherSeat) params.set('seat', otherSeat)
+    if (minutes) params.set('minutes', minutes)
+    const link = `${window.location.origin}/games/${gameId}?${params}`
     try {
       await navigator.clipboard.writeText(link)
       setCopied(true)
@@ -301,6 +334,8 @@ export function RoomTable<State extends RoomGame>({
     }
   }
 
+  const context = (game: State): TableContext<State> => ({ game, myId: user?.id, seated, send: safeSend })
+
   if (status === 'failed') {
     return (
       <div className={styles.lobby}>
@@ -316,33 +351,64 @@ export function RoomTable<State extends RoomGame>({
     )
   }
 
+  // What went wrong, "Play again" and who is watching: under the board, or at the foot of the column in the wide layout.
+  const notices = game && (
+    <div className={styles.under} aria-live="polite" data-export-skip="">
+      {wide && status === 'reconnecting' && <p className={styles.muted}>Reconnecting…</p>}
+      {wide && !inviting && copied && <p className={styles.muted}>Invite link copied.</p>}
+      {moveError || notice || exportError ? (
+        <p className={styles.problem}>{moveError || notice || exportError}</p>
+      ) : null}
+      {!wide && game.winner && seated && <Button onClick={() => safeSend({ type: 'rematch' })}>Play again</Button>}
+      {!seated && <p className={styles.muted}>You’re watching this game.</p>}
+      {watching > 0 && seated && <p className={styles.muted}>{watching} watching</p>}
+    </div>
+  )
+
+  const chatView = (
+    <ChatView
+      label="Game chat"
+      lines={lines}
+      maxLength={500}
+      placeholder="Say something"
+      emptyText="No messages yet."
+      disabled={status !== 'open'}
+      note={status === 'reconnecting' ? 'Reconnecting…' : ''}
+      quickReplies={QUICK_REPLIES}
+      onSend={(text) => safeSend({ type: 'chat', text })}
+    />
+  )
+
   return (
-    <div className={styles.table} data-wide={wide ? '' : undefined}>
+    <div className={styles.table} data-wide={wide ? '' : undefined} data-view={view}>
       {!isFullscreen && resultCard(false)}
       <div className={styles.top}>
         <Link to={`/games/${gameId}`} className={styles.back}>
           <BackArrow /> Leave game
         </Link>
-        {/* The room code is always on show. Press it to copy it. */}
-        <div className={styles.invite} data-export-skip="">
-          <button
-            type="button"
-            className={styles.code}
-            onClick={copyCode}
-            aria-label={`Room code ${code.split('').join(' ')}. Press to copy.`}
-            title="Copy room code"
-          >
-            <span className={styles.codeLabel}>{codeCopied ? 'Copied' : 'Room code'}</span>
-            <span className={styles.codeValue}>{code}</span>
-          </button>
-          {!bot && (
-            <Button variant="secondary" onClick={copyInvite}>
-              {copied ? 'Link copied' : 'Copy invite link'}
-            </Button>
-          )}
-        </div>
-        {game && (
+        {/* The room code is always on show, except in the wide layout, where the invite panel has it. */}
+        {!wide && (
+          <div className={styles.invite} data-export-skip="">
+            <button
+              type="button"
+              className={styles.code}
+              onClick={copyCode}
+              aria-label={`Room code ${code.split('').join(' ')}. Press to copy.`}
+              title="Copy room code"
+            >
+              <span className={styles.codeLabel}>{codeCopied ? 'Copied' : 'Room code'}</span>
+              <span className={styles.codeValue}>{code}</span>
+            </button>
+            {!bot && (
+              <Button variant="secondary" onClick={copyInvite}>
+                {copied ? 'Link copied' : 'Copy invite link'}
+              </Button>
+            )}
+          </div>
+        )}
+        {game && !wide && (
           <div className={styles.exports} data-export-skip="">
+            {actions?.({ game, myId: user?.id, seated, send: safeSend })}
             <button
               type="button"
               className={styles.exportButton}
@@ -375,8 +441,14 @@ export function RoomTable<State extends RoomGame>({
         )}
       </div>
 
-      <div className={styles.cols} data-chat={chatOpen ? 'open' : 'closed'} data-side={wide ? 'right' : undefined}>
-        {game && scores && (
+      <div
+        className={styles.cols}
+        data-side={wide ? 'right' : undefined}
+        data-players={wide && game ? '' : undefined}
+        data-inviting={inviting ? '' : undefined}
+      >
+        {wide && game && <div className={styles.playerTop}>{top?.(context(game))}</div>}
+        {!wide && game && scores && (
           <aside className={styles.side} aria-label={sideTitle ?? 'Side panel'}>
             {sideTitle && <h2 className={[styles.chatTitle, styles.sideTitle].join(' ')}>{sideTitle}</h2>}
             {scores({ game, myId: user?.id, seated, send: safeSend })}
@@ -412,19 +484,61 @@ export function RoomTable<State extends RoomGame>({
               >
                 {children({ game, myId: user?.id, seated, send: safeSend })}
               </TableViewContext.Provider>
-              <div className={styles.under} aria-live="polite" data-export-skip="">
-                {moveError || notice || exportError ? (
-                  <p className={styles.problem}>{moveError || notice || exportError}</p>
-                ) : null}
-                {game.winner && seated && <Button onClick={() => safeSend({ type: 'rematch' })}>Play again</Button>}
-                {!seated && <p className={styles.muted}>You’re watching this game.</p>}
-                {watching > 0 && seated && <p className={styles.muted}>{watching} watching</p>}
-              </div>
+              {!wide && notices}
             </>
           )}
         </section>
 
-        {chatOpen ? (
+        {wide && game && <div className={styles.playerBottom}>{bottom?.(context(game))}</div>}
+
+        {wide ? (
+          game && (
+            <aside className={styles.column} aria-label="Game panel">
+              {inviting ? (
+                <InvitePanel
+                  code={code}
+                  codeCopied={codeCopied}
+                  linkCopied={copied}
+                  onCopyCode={copyCode}
+                  onCopyLink={copyInvite}
+                />
+              ) : (
+                <>
+                  {statusLine?.({ game, myId: user?.id, seated, send: safeSend })}
+                  <SideTabs
+                    chatOpen={chatOpen && !againstBot}
+                    onChatOpen={showChat}
+                    unread={unread}
+                    panel={scores?.({ game, myId: user?.id, seated, send: safeSend })}
+                    chat={againstBot ? null : chatView}
+                  />
+                </>
+              )}
+              {notices}
+              {!inviting && (
+                <div className={styles.actions}>
+                  {actions?.(context(game))}
+                  {game.winner && seated && <Button onClick={() => safeSend({ type: 'rematch' })}>Play again</Button>}
+                  <TableMenu
+                    busy={exporting !== null}
+                    items={[
+                      ...(has3d
+                        ? [
+                            view === 'standard'
+                              ? { label: 'Switch to 3D board', onClick: () => setView('3d') }
+                              : { label: 'Switch to 2D board', onClick: () => setView('standard') },
+                          ]
+                        : []),
+                      ...(againstBot ? [] : [{ label: 'Copy invite link', onClick: copyInvite }]),
+                      { label: 'Save screenshot', onClick: exportScreenshot },
+                      { label: 'Save PDF', onClick: exportAsPdf },
+                    ]}
+                  />
+                </div>
+              )}
+            </aside>
+          )
+        ) : chatOpen ? (
           <section className={styles.chatBox} aria-label="Game chat">
             <div className={styles.chatHead}>
               <div className={styles.chatHeadText}>
@@ -457,16 +571,7 @@ export function RoomTable<State extends RoomGame>({
               </button>
             </div>
             <div className={styles.chatBody}>
-              <ChatView
-                label="Game chat"
-                lines={lines}
-                maxLength={500}
-                placeholder="Say something"
-                emptyText="No messages yet."
-                disabled={status !== 'open'}
-                note={status === 'reconnecting' ? 'Reconnecting…' : ''}
-                onSend={(text) => safeSend({ type: 'chat', text })}
-              />
+              {chatView}
             </div>
           </section>
         ) : (
@@ -483,6 +588,9 @@ export function RoomTable<State extends RoomGame>({
     </div>
   )
 }
+
+// One-tap messages in the game chat's emoji panel.
+const QUICK_REPLIES = ['Good luck!', 'Good game!', 'Nice move!', 'Well played', 'Oops!', 'Rematch?']
 
 export type ScoreEntry = { label: string; value: number; active?: boolean }
 

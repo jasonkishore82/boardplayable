@@ -1,9 +1,10 @@
-import { useRef, useState, type PointerEvent } from 'react'
-import { glyph, isDark, pieceColor, pieceName, squaresInOrder, type ChessState } from './rules'
+import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
+import { Piece } from './Piece'
+import { isDark, pieceName, squaresInOrder, type ChessState } from './rules'
 import styles from './Chess.module.css'
 
 type Props = {
-  game: ChessState
+  game: Pick<ChessState, 'board' | 'last' | 'check' | 'history' | 'legal'>
   /** Draw black at the bottom (when you are playing black). */
   flipped: boolean
   selected: string | null
@@ -18,19 +19,73 @@ type Props = {
 type Drag = { from: string; x: number; y: number; size: number; moved: boolean; startX: number; startY: number }
 
 const DRAG_DISTANCE = 6 // pixels the pointer must travel before a press counts as a drag, not a click
+const SLIDE_MS = 140 // --m-move in tokens.css
+
+/** The squares that moved: the piece itself, and the rook too when a king castled. */
+function movedPieces(game: Props['game']): [string, string][] {
+  if (!game.last) return []
+  const [from, to] = game.last
+  const moves: [string, string][] = [[from, to]]
+  const piece = game.board[to]
+  const files = 'abcdefgh'
+  const step = files.indexOf(to[0]) - files.indexOf(from[0])
+  if (piece?.toLowerCase() === 'k' && Math.abs(step) === 2) {
+    const rank = to[1]
+    moves.push(step > 0 ? [`h${rank}`, `f${rank}`] : [`a${rank}`, `d${rank}`])
+  }
+  return moves
+}
+
+/** Slide the piece now on `to` from where `from` is drawn, so a move glides instead of jumping. */
+function slide(board: HTMLElement, from: string, to: string) {
+  const start = board.querySelector<HTMLElement>(`[data-square="${from}"]`)
+  const end = board.querySelector<HTMLElement>(`[data-square="${to}"]`)
+  const piece = end?.querySelector<HTMLElement>('[data-piece]')
+  if (!start || !end || !piece || typeof piece.animate !== 'function') return
+  const a = start.getBoundingClientRect()
+  const b = end.getBoundingClientRect()
+  end.style.zIndex = '2' // above the squares it passes over
+  const run = piece.animate(
+    [{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px)` }, { transform: 'translate(0, 0)' }],
+    { duration: SLIDE_MS, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+  )
+  run.onfinish = run.oncancel = () => {
+    end.style.zIndex = ''
+  }
+}
 
 export function Board({ game, flipped, selected, targets, enabled, onSquare }: Props) {
   const [drag, setDrag] = useState<Drag | null>(null)
   // A press on a piece selects it at once (so a drag starts from a selected piece). The click that follows must not
   // select it a second time, which would deselect it.
   const skipClick = useRef(false)
+  const boardRef = useRef<HTMLDivElement>(null)
+  // A move this player just dropped by dragging is already where it belongs, so it does not slide.
+  const dropped = useRef<string | null>(null)
+  // Slide a move into place when the board goes one move forward. Opening the page, stepping back and jumping to
+  // another position change the board at once.
+  const ply = game.history?.length ?? 0
+  const seenPly = useRef(ply)
+  useLayoutEffect(() => {
+    const forward = ply === seenPly.current + 1
+    seenPly.current = ply
+    if (!forward) return
+    const board = boardRef.current
+    if (!board || !game.last || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const dragged = dropped.current === game.last.join('')
+    dropped.current = null
+    for (const [from, to] of movedPieces(game)) {
+      if (dragged && from === game.last[0]) continue
+      slide(board, from, to)
+    }
+  }, [ply, game])
 
   function pressStart(event: PointerEvent<HTMLButtonElement>, square: string) {
     if (event.button !== 0 || !game.board[square] || !game.legal[square] || !enabled(square)) return
     if (square !== selected) onSquare(square)
     skipClick.current = true
     event.currentTarget.setPointerCapture(event.pointerId)
-    const size = parseFloat(getComputedStyle(event.currentTarget).fontSize) || 40
+    const size = event.currentTarget.clientWidth
     setDrag({
       from: square,
       x: event.clientX,
@@ -60,14 +115,17 @@ export function Board({ game, flipped, selected, targets, enabled, onSquare }: P
     if (!d || !d.moved || cancelled) return
     const under = document.elementFromPoint(event.clientX, event.clientY)
     const to = under?.closest<HTMLElement>('[data-square]')?.dataset.square
-    if (to && to !== d.from && targets.includes(to)) onSquare(to)
+    if (to && to !== d.from && targets.includes(to)) {
+      dropped.current = d.from + to
+      onSquare(to)
+    }
   }
 
   const dragging = drag?.moved ? drag : null
   const dragged = dragging ? game.board[dragging.from] : undefined
 
   return (
-    <div className={styles.board} role="group" aria-label="Chess board">
+    <div className={styles.board} role="group" aria-label="Chess board" ref={boardRef}>
       {squaresInOrder(flipped).map((square, index) => {
         const piece = game.board[square]
         const target = targets.includes(square)
@@ -113,21 +171,17 @@ export function Board({ game, flipped, selected, targets, enabled, onSquare }: P
                 {square[0]}
               </span>
             )}
-            {piece && (
-              <span className={pieceColor(piece) === 'white' ? styles.white : styles.black} aria-hidden="true">
-                {glyph(piece)}
-              </span>
-            )}
+            {piece && <Piece piece={piece} />}
           </button>
         )
       })}
       {dragging && dragged && (
         <span
-          className={[styles.ghost, pieceColor(dragged) === 'white' ? styles.white : styles.black].join(' ')}
-          style={{ left: dragging.x, top: dragging.y, fontSize: dragging.size * 1.1 }}
+          className={styles.ghost}
+          style={{ left: dragging.x, top: dragging.y, width: dragging.size * 1.1, height: dragging.size * 1.1 }}
           aria-hidden="true"
         >
-          {glyph(dragged)}
+          <Piece piece={dragged} />
         </span>
       )}
     </div>

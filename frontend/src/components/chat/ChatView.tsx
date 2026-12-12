@@ -27,7 +27,16 @@ type Props = {
   disabled?: boolean
   /** Message shown under the box, e.g. when the connection dropped. */
   note?: string
+  /** Ready-made messages offered in the emoji panel, sent with one tap (e.g. "Good game!" in a game room). */
+  quickReplies?: string[]
 }
+
+const EMOJI = [
+  '😀', '😂', '🤣', '😅', '😊', '😍', '😎', '🤔',
+  '😮', '😬', '😢', '😭', '😡', '🥳', '😴', '🤯',
+  '👍', '👎', '👏', '🙌', '🙏', '💪', '🤝', '👋',
+  '❤️', '🔥', '⭐', '🎉', '💯', '⚡', '♟️', '🏆',
+]
 
 function time(at: string): string {
   const date = new Date(at)
@@ -44,9 +53,13 @@ export function ChatView({
   emptyText,
   disabled,
   note,
+  quickReplies,
 }: Props) {
   const inputId = useId()
   const [text, setText] = useState('')
+  const [picking, setPicking] = useState(false)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+  const pickerRef = useRef<HTMLDivElement>(null)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const logRef = useRef<HTMLDivElement>(null)
@@ -63,15 +76,48 @@ export function ChatView({
     if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60
   }
 
-  async function submit(event?: FormEvent) {
+  // The emoji panel closes on Escape or a click anywhere else.
+  useEffect(() => {
+    if (!picking) return
+    const onDown = (event: MouseEvent) => {
+      if (!pickerRef.current?.contains(event.target as Node)) setPicking(false)
+    }
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') setPicking(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [picking])
+
+  /** Put an emoji where the cursor is, and leave the cursor after it. */
+  function insert(emoji: string) {
+    const input = inputRef.current
+    const start = input?.selectionStart ?? text.length
+    const end = input?.selectionEnd ?? text.length
+    const next = (text.slice(0, start) + emoji + text.slice(end)).slice(0, maxLength)
+    setText(next)
+    requestAnimationFrame(() => {
+      if (!input) return
+      input.focus()
+      const at = Math.min(next.length, start + emoji.length)
+      input.setSelectionRange(at, at)
+    })
+  }
+
+  async function submit(event?: FormEvent, preset?: string) {
     event?.preventDefault()
-    const body = text.trim()
+    const body = (preset ?? text).trim()
     if (!body || sending || disabled) return
     setSending(true)
     setError('')
     try {
       await onSend(body)
-      setText('')
+      if (preset === undefined) setText('')
+      setPicking(false)
       stick.current = true
     } catch (err) {
       setError(err instanceof Error && err.message ? err.message : 'Couldn’t send that. Try again.')
@@ -131,10 +177,69 @@ export function ChatView({
       </div>
 
       <form className={styles.composer} onSubmit={submit}>
+        <div className={styles.emojiWrap} ref={pickerRef}>
+          <button
+            type="button"
+            className={styles.emojiButton}
+            aria-label="Emoji and quick messages"
+            aria-expanded={picking}
+            disabled={disabled}
+            onClick={() => setPicking((open) => !open)}
+          >
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <circle cx="12" cy="12" r="9" />
+              <path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01" />
+            </svg>
+          </button>
+          {picking && (
+            <div className={styles.picker} role="dialog" aria-label="Emoji and quick messages">
+              {quickReplies && quickReplies.length > 0 && (
+                <div className={styles.quick}>
+                  {quickReplies.map((reply) => (
+                    <button
+                      key={reply}
+                      type="button"
+                      className={styles.quickReply}
+                      disabled={sending}
+                      onClick={() => void submit(undefined, reply)}
+                    >
+                      {reply}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className={styles.emojiGrid}>
+                {EMOJI.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    className={styles.emoji}
+                    aria-label={`Add ${emoji}`}
+                    onClick={() => insert(emoji)}
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
         <label htmlFor={inputId} className={styles.visuallyHidden}>
           {placeholder}
         </label>
         <textarea
+          ref={inputRef}
           id={inputId}
           className={styles.input}
           rows={1}

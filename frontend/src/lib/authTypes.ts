@@ -34,7 +34,8 @@ export interface AuthBackend {
   completeSignUp(username: string, password: string): Promise<void>
   signOut(): Promise<void>
   deleteAccount(): Promise<void>
-  getStats(): Promise<{ played: number; won: number }>
+  /** `chessRating` is the Elo rating, or null before the first rated chess game. */
+  getStats(): Promise<{ played: number; won: number; chessRating: number | null }>
   requestPasswordReset(email: string): Promise<void>
   setPassword(password: string): Promise<void>
 }

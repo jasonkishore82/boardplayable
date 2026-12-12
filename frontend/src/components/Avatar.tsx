@@ -35,7 +35,7 @@ export function Avatar({ name, src, size = 40, className }: Props) {
       style={{
         width: size,
         height: size,
-        borderRadius: Math.round(size * 0.28),
+        borderRadius: `var(--game-radius, ${Math.round(size * 0.28)}px)`,
         fontSize: Math.round(size * 0.38),
         background: `hsl(${hue} 32% 24%)`,
         color: `hsl(${hue} 80% 86%)`,

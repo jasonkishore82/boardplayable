@@ -1,0 +1,181 @@
+/* Mockup styles. They use only the tokens in frontend/src/games/engines/chess/tokens.css: if a value is not a token
+   here, it is layout (sizes, grid), not look. */
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--c-bg, #121211); }
+button { font: inherit; color: inherit; }
+
+/* ---------- Review bar: not part of the design ---------- */
+.review {
+  min-height: 34px; display: flex; flex-wrap: wrap; gap: 16px; align-items: center;
+  padding: 6px 16px; font: 12px/1.4 ui-monospace, Consolas, monospace;
+  background: #fffbe6; color: #5c4a00; border-bottom: 1px dashed #c9a800;
+}
+.review a { color: inherit; }
+.review a[aria-current] { font-weight: 700; text-decoration: none; }
+.review .group { display: flex; gap: 4px; align-items: center; }
+.review button { font: inherit; padding: 1px 8px; border: 1px solid #c9a800; background: transparent; cursor: pointer; }
+.review button[aria-pressed='true'] { background: #c9a800; color: #fff; }
+
+/* ---------- Page ---------- */
+[data-chess] { background: var(--c-bg); min-height: calc(100vh - 34px); font-size: var(--f-15); line-height: 1.4; }
+
+.topbar {
+  display: flex; align-items: center; gap: var(--s-3);
+  height: 52px; padding: 0 var(--s-5); border-bottom: 1px solid var(--c-line);
+}
+.topbar .back { width: 32px; height: 32px; display: grid; place-items: center; border-radius: var(--r-2); color: var(--c-text-2); }
+.topbar h1 { font-size: var(--f-15); font-weight: 600; margin: 0; }
+.topbar .meta { color: var(--c-text-2); font-size: var(--f-13); }
+.topbar .spacer { flex: 1; }
+
+.table {
+  --board: min(calc(100vh - 34px - 52px - 48px), 720px);
+  display: grid; grid-template-columns: var(--board) 340px; gap: var(--s-5);
+  justify-content: center; align-items: start; padding: var(--s-5);
+}
+
+/* ---------- Board: flat, square corners, no shadow ---------- */
+.board {
+  display: grid; grid-template-columns: repeat(8, 1fr);
+  width: var(--board); aspect-ratio: 1; container-type: inline-size; user-select: none;
+}
+.sq { position: relative; aspect-ratio: 1; }
+.sq.light { background: var(--b-light); }
+.sq.dark { background: var(--b-dark); }
+.sq.last::before, .sq.select::before { content: ''; position: absolute; inset: 0; background: var(--b-last); }
+.sq.select::before { background: var(--b-select); }
+.sq.check { background-image: var(--b-check); }
+.sq .piece { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
+.sq.dot::after {
+  content: ''; position: absolute; left: 50%; top: 50%; width: 28%; height: 28%; translate: -50% -50%;
+  border-radius: 50%; background: var(--b-hint); z-index: 2;
+}
+.sq.capture::after {
+  content: ''; position: absolute; inset: 0; border-radius: 50%;
+  box-shadow: inset 0 0 0 calc(var(--board) / 8 * 0.09) var(--b-hint); z-index: 2;
+}
+.sq .rank, .sq .file {
+  position: absolute; font-size: max(10px, 1.6cqw); font-weight: 600; line-height: 1; z-index: 1;
+}
+.sq .rank { top: 0.5cqw; left: 0.6cqw; }
+.sq .file { bottom: 0.5cqw; right: 0.7cqw; }
+.sq.light .rank, .sq.light .file { color: var(--b-coord-on-light); }
+.sq.dark .rank, .sq.dark .file { color: var(--b-coord-on-dark); }
+
+/* ---------- Right column ---------- */
+.side {
+  display: flex; flex-direction: column; height: var(--board);
+  background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-2); overflow: hidden;
+}
+.side > * + * { border-top: 1px solid var(--c-line); }
+
+.player { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--s-1) var(--s-3); padding: var(--s-3) var(--s-4); }
+.player .name { font-weight: 600; display: flex; gap: var(--s-2); align-items: baseline; min-width: 0; }
+.player .rating { color: var(--c-text-2); font-weight: 400; font-size: var(--f-13); font-variant-numeric: var(--f-num); }
+.player .captured { display: flex; align-items: center; height: 20px; color: var(--c-text-2); font-size: var(--f-12); font-variant-numeric: var(--f-num); }
+/* A tray in the board's dark square colour, so black and white pieces both show in light and dark mode. */
+.player .tray { display: flex; padding: 1px 7px 1px 1px; background: var(--b-dark); border-radius: var(--r-1); }
+.player .tray img { width: 18px; height: 18px; margin-right: -6px; }
+.player .captured .diff { margin-left: var(--s-2); }
+.clock {
+  grid-row: span 2; min-width: 112px; padding: var(--s-1) var(--s-3); text-align: right;
+  font-size: var(--f-32); font-weight: 600; line-height: 1.15; font-variant-numeric: var(--f-num); letter-spacing: -0.01em;
+  background: var(--c-surface-2); color: var(--c-text-2); border-radius: var(--r-2);
+}
+.clock.running { background: var(--c-text); color: var(--c-bg); }
+.clock.low { color: var(--c-danger); }
+.clock.running.low { background: var(--c-danger); color: #fff; }
+
+.tabs { display: flex; padding: 0 var(--s-2); }
+.tab {
+  padding: var(--s-2) var(--s-3); border: 0; background: none; cursor: pointer;
+  font-size: var(--f-13); font-weight: 600; color: var(--c-text-2); box-shadow: inset 0 -2px 0 transparent;
+}
+.tab[aria-selected='true'] { color: var(--c-text); box-shadow: inset 0 -2px 0 var(--c-accent); }
+.tab .count { color: var(--c-text-2); font-weight: 400; margin-left: 4px; }
+
+.moves { flex: 1; overflow: auto; font-size: var(--f-13); font-variant-numeric: var(--f-num); }
+.moves table { width: 100%; border-collapse: collapse; }
+.moves td { padding: 3px var(--s-2); }
+.moves td.n { width: 44px; padding-left: var(--s-4); color: var(--c-text-2); background: var(--c-surface-2); }
+.moves td.m { width: 42%; cursor: pointer; }
+.moves tr:nth-child(odd) td.m { background: color-mix(in srgb, var(--c-surface-2) 40%, transparent); }
+.moves td.m.current span { background: var(--c-accent); color: var(--c-on-accent); font-weight: 600; padding: 1px 6px; margin: -1px -6px; border-radius: var(--r-1); }
+
+.nav { display: grid; grid-template-columns: repeat(4, 1fr); }
+.nav button { height: 36px; border: 0; background: none; color: var(--c-text-2); cursor: pointer; }
+.nav button + button { border-left: 1px solid var(--c-line); }
+.nav button:disabled { color: var(--c-text-3); cursor: default; }
+
+.actions { display: flex; gap: var(--s-2); padding: var(--s-3) var(--s-4); }
+.actions .btn { flex: 1; }
+
+/* ---------- Buttons and controls ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2);
+  height: 36px; padding: 0 var(--s-4); border-radius: var(--r-2); cursor: pointer;
+  font-size: var(--f-15); font-weight: 600;
+  background: var(--c-surface-2); border: 1px solid var(--c-line-strong); color: var(--c-text);
+}
+.btn.primary { background: var(--c-accent); border-color: var(--c-accent); color: var(--c-on-accent); }
+.btn.big { height: 48px; font-size: var(--f-18); width: 100%; }
+.btn.icon { flex: 0 0 36px; padding: 0; }
+.btn:focus-visible, .opt:focus-visible, .tab:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
+
+.menu {
+  position: absolute; right: 0; bottom: calc(100% + 6px); min-width: 200px; padding: var(--s-1);
+  background: var(--c-surface); border: 1px solid var(--c-line-strong); border-radius: var(--r-2); box-shadow: var(--elev);
+}
+.menu button { display: block; width: 100%; text-align: left; padding: var(--s-2) var(--s-3); border: 0; background: none; border-radius: var(--r-1); font-size: var(--f-13); cursor: pointer; }
+.menu button:hover { background: var(--c-surface-2); }
+.menu[hidden] { display: none; }
+.menu hr { border: 0; border-top: 1px solid var(--c-line); margin: var(--s-1) 0; }
+
+/* ---------- New game panel ---------- */
+.panel { padding: var(--s-5) var(--s-4); display: flex; flex-direction: column; gap: var(--s-5); overflow: auto; flex: 1; }
+.panel h2 { margin: 0; font-size: var(--f-18); font-weight: 600; }
+.field { display: flex; flex-direction: column; gap: var(--s-2); }
+.label { font-size: var(--f-12); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--c-text-2); }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--s-1); }
+.grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s-1); }
+.opt {
+  height: 40px; border-radius: var(--r-2); cursor: pointer; font-size: var(--f-15); font-weight: 500;
+  background: var(--c-surface-2); border: 1px solid transparent; color: var(--c-text);
+  display: flex; align-items: center; justify-content: center; gap: 6px; font-variant-numeric: var(--f-num);
+}
+.opt small { color: var(--c-text-2); font-size: var(--f-12); font-weight: 400; }
+.opt[aria-pressed='true'] { border-color: var(--c-accent); box-shadow: inset 0 0 0 1px var(--c-accent); }
+.opt img { width: 24px; height: 24px; background: var(--b-dark); border-radius: var(--r-1); }
+.hint { font-size: var(--f-13); color: var(--c-text-2); margin: 0; }
+/* Outside the scrolling panel, so Play stays visible on short screens. */
+.foot { padding: var(--s-4); display: flex; flex-direction: column; gap: var(--s-3); align-items: center; }
+.link { background: none; border: 0; padding: 0; color: var(--c-text-2); font-size: var(--f-13); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+/* ---------- Game over ---------- */
+.result { padding: var(--s-4); display: flex; flex-direction: column; gap: var(--s-3); }
+.result .score { display: flex; align-items: baseline; gap: var(--s-3); }
+.result .score b { font-size: var(--f-24); font-weight: 700; font-variant-numeric: var(--f-num); }
+.result .score span { color: var(--c-text-2); }
+.result .row { display: flex; gap: var(--s-2); }
+.result .row .btn { flex: 1; }
+.delta { font-size: var(--f-12); font-weight: 600; }
+.delta.up { color: var(--c-win); }
+.delta.down { color: var(--c-loss); }
+
+/* Narrow screens: stack. The full mobile layout is Phase 3. */
+@media (max-width: 900px) {
+  .table { --board: calc(100vw - 32px); grid-template-columns: 1fr; padding: 16px; }
+  .side { height: auto; }
+}
+
+/* Short screens (small laptops): tighten the new-game panel so every choice fits without scrolling. */
+@media (min-width: 901px) and (max-height: 820px) {
+  .panel { padding: var(--s-3) var(--s-4); gap: var(--s-3); }
+  .field { gap: var(--s-1); }
+  .opt { height: 32px; }
+  .panel .hint { font-size: var(--f-12); }
+  .foot { padding: var(--s-3) var(--s-4); gap: var(--s-2); }
+  .btn.big { height: 40px; }
+}

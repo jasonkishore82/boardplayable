@@ -9,6 +9,8 @@ export type GameEngineProps = {
   bot?: string
   /** The side the player asked for in the lobby ("white" or "black" in chess). Only used when taking a seat. */
   seat?: string
+  /** Minutes each side gets, "0" for no clock (chess). Only used when starting a room. */
+  minutes?: string
 }
 
 type EngineModule = { default: ComponentType<GameEngineProps> }

@@ -104,12 +104,17 @@ export const supabaseAuth: AuthBackend = {
   async getStats() {
     const { data: auth } = await client().auth.getSession()
     const userId = auth.session?.user.id
-    if (!userId) return { played: 0, won: 0 }
-    const { data } = await client().from('game_stats').select('played, won').eq('user_id', userId)
+    if (!userId) return { played: 0, won: 0, chessRating: null }
+    const { data } = await client()
+      .from('game_stats')
+      .select('game_id, played, won, rating, rated_games')
+      .eq('user_id', userId)
     const rows = data ?? []
+    const chess = rows.find((r) => r.game_id === 'chess' && r.rated_games > 0)
     return {
       played: rows.reduce((n, r) => n + r.played, 0),
       won: rows.reduce((n, r) => n + r.won, 0),
+      chessRating: chess?.rating ?? null,
     }
   },
 

@@ -45,7 +45,7 @@ def test_whole_sign_up_flow(client):
 
     signin = client.post("/v1/local/signin", json={"email": "ada@example.com", "password": "correct horse"})
     assert signin.status_code == 200
-    assert client.get("/v1/local/stats", headers=auth(signin.json()["access_token"])).json() == {"played": 0, "won": 0}
+    assert client.get("/v1/local/stats", headers=auth(signin.json()["access_token"])).json() == {"played": 0, "won": 0, "chess_rating": None}
 
 
 def test_wrong_password_and_unknown_user(client):

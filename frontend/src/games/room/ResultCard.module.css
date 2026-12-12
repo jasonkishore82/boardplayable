@@ -7,8 +7,8 @@
   place-items: center;
   padding: var(--space-4);
   background: rgb(3 6 12 / 0.62);
-  backdrop-filter: blur(4px);
-  animation: fade 180ms var(--ease);
+  backdrop-filter: var(--game-blur, blur(4px));
+  animation: fade var(--game-pop, 180ms) var(--ease);
 }
 
 /* Inside the full-screen board: it covers the board, not the page. */
@@ -24,10 +24,10 @@
   background: var(--surface-raised);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
-  box-shadow: 0 24px 60px rgb(0 0 0 / 0.5);
+  box-shadow: var(--game-shadow, 0 24px 60px rgb(0 0 0 / 0.5));
   color: var(--text);
   text-align: center;
-  animation: rise 220ms var(--ease);
+  animation: rise var(--game-pop, 220ms) var(--ease);
 }
 
 .card[data-tone='win'] {
@@ -47,7 +47,7 @@
   height: 64px;
   margin: 0 auto var(--space-4);
   background: color-mix(in srgb, var(--tone) 16%, transparent);
-  border-radius: 20px;
+  border-radius: var(--game-radius, 20px);
   color: var(--tone);
 }
 

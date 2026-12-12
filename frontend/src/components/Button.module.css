@@ -24,21 +24,14 @@
   cursor: not-allowed;
 }
 
-/* The main action: the logo's red running into its purple. On hover the gradient slides toward the purple. */
+/* The main action: the text colour, filled. Black on light, white on dark. */
 .primary {
-  background: var(--brand-gradient);
-  background-size: 140% 100%;
-  background-position: 0% 50%;
-  color: #fff;
-  box-shadow: 0 6px 18px -8px rgb(227 18 63 / 0.55), 0 6px 18px -8px rgb(116 51 214 / 0.55);
-  transition:
-    background-position 400ms var(--ease),
-    filter var(--duration) var(--ease),
-    transform var(--duration) var(--ease);
+  /* A game can set its own main-button colour (chess does). */
+  background: var(--btn-primary, var(--text));
+  color: var(--btn-primary-text, var(--bg));
 }
 .primary:hover:not(:disabled) {
-  background-position: 100% 50%;
-  filter: brightness(1.06);
+  background: var(--btn-primary-hover, color-mix(in srgb, var(--text) 85%, var(--bg)));
 }
 .primary:disabled:not([aria-busy]) {
   opacity: 0.4;

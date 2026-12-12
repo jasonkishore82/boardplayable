@@ -33,7 +33,7 @@ def test_a_guest_can_start_playing_with_no_email_or_password(client):
     # The token works everywhere a normal one does.
     me = client.get("/v1/me", headers=auth(session)).json()
     assert me["username"] == session["user"]["username"]
-    assert client.get("/v1/local/stats", headers=auth(session)).json() == {"played": 0, "won": 0}
+    assert client.get("/v1/local/stats", headers=auth(session)).json() == {"played": 0, "won": 0, "chess_rating": None}
 
 
 def test_every_guest_is_a_different_player(client):

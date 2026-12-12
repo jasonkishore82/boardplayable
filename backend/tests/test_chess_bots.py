@@ -46,17 +46,19 @@ def test_chess_bot_promotes_when_it_picks_a_promotion():
     assert game.view()["board"]["a8"] == "N"
 
 
-def test_chess_bot_list_has_basic_bots_then_maia_levels_then_jkw_last():
-    bots = list_bots(game="chess", maia_dir="/nowhere")
-    assert [b["id"] for b in bots] == ["easy", "medium", "maia-1100", "maia-1500", "maia-1900", "jkw"]
-    # The basic bots need nothing extra; Maia and jkw are unavailable with no weights in /nowhere.
-    assert [b["id"] for b in bots if b["available"]] == ["easy", "medium"]
+def test_chess_lists_only_the_bots_that_are_installed(monkeypatch):
+    # The basic bots need nothing extra. Maia has no weights in /nowhere, so it is left out.
+    assert [b["id"] for b in list_bots(game="chess", maia_dir="/nowhere")] == ["easy", "medium"]
+    monkeypatch.setattr(chessbots, "maia_installed", lambda model_dir="": True)
+    bots = list_bots(game="chess")
+    assert [b["id"] for b in bots] == ["easy", "medium", "maia-1100", "maia-1500", "maia-1900"]
+    assert all(b["available"] for b in bots)
 
 
-def test_maia_is_unavailable_without_weights_and_jkw_is_a_placeholder():
+def test_maia_is_refused_without_weights_and_so_are_unknown_bots():
     with pytest.raises(BotUnavailable, match="Maia"):
         make_bot("maia-1500", game="chess", maia_dir="/nowhere")
-    with pytest.raises(BotUnavailable, match="jkw"):
+    with pytest.raises(BotUnavailable, match="unknown bot"):
         make_bot("jkw", game="chess")
     with pytest.raises(BotUnavailable):
         make_bot("nonsense", game="chess")
@@ -86,9 +88,10 @@ def test_maia_chooses_in_proportion_to_its_probabilities(monkeypatch, tmp_path):
     chessbots._load.cache_clear()
 
 
-def test_the_bots_endpoint_lists_chess_bots(client):  # noqa: F811
+def test_the_bots_endpoint_lists_chess_bots(client, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(chessbots, "maia_installed", lambda model_dir="": True)
     ids = [b["id"] for b in client.get("/v1/bots?game=chess").json()]
-    assert ids[-1] == "jkw" and "maia-1500" in ids
+    assert ids[:2] == ["easy", "medium"] and "maia-1500" in ids and "jkw" not in ids
 
 
 def test_a_chess_room_with_a_bot_plays_black_and_answers(client, monkeypatch):  # noqa: F811
@@ -105,7 +108,6 @@ def test_a_chess_room_with_a_bot_plays_black_and_answers(client, monkeypatch):  
         seats = next_of(bot_ws, "state")["game"]["seats"]
         assert seats["white"]["username"] == "ada" and seats["black"]["username"] == "Test Bot"
 
-        bot_ws.send_json({"type": "start"})
         bot_ws.send_json({"type": "move", "from": "e2", "to": "e4"})
         game = next_of(bot_ws, "state")["game"]
         while game["turn"] != "white" or game["last"] is None or game["last"][0] == "e2":

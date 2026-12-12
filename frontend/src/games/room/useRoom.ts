@@ -28,10 +28,11 @@ type ServerMessage =
 
 // Connects to a live room over a WebSocket and keeps the table, the player list and the chat up to date.
 // `roomId` is the full server id, for example "tic-tac-toe:ab12cd". The game state type is up to the caller.
-// `seat` is the side the player would like, in games that let them choose (chess).
-export function useRoom<State>(roomId: string, options: { bot?: string; seat?: string } = {}) {
+// `seat` is the side the player would like, in games that let them choose (chess). `minutes` is the time each side
+// gets (chess); the server only uses it when this connection opens the room.
+export function useRoom<State>(roomId: string, options: { bot?: string; seat?: string; minutes?: string } = {}) {
   const bot = options.bot
-  const seat = options.seat
+  const { seat, minutes } = options
   const [status, setStatus] = useState<RoomStatus>('connecting')
   const [players, setPlayers] = useState<RoomPlayer[]>([])
   const [game, setGame] = useState<State | null>(null)
@@ -89,7 +90,13 @@ export function useRoom<State>(roomId: string, options: { bot?: string; seat?: s
         return
       }
 
-      const ws = new WebSocket(roomSocketUrl(roomId, session.accessToken, { ...(bot ? { bot } : {}), ...(seat ? { seat } : {}) }))
+      const ws = new WebSocket(
+        roomSocketUrl(roomId, session.accessToken, {
+          ...(bot ? { bot } : {}),
+          ...(seat ? { seat } : {}),
+          ...(minutes ? { minutes } : {}),
+        }),
+      )
       socket.current = ws
       ws.onopen = () => {
         attempt = 0
@@ -123,8 +130,8 @@ export function useRoom<State>(roomId: string, options: { bot?: string; seat?: s
       socket.current?.close()
       socket.current = null
     }
-    // `seat` is left out on purpose: it only matters when first sitting down, and reconnecting over it would
-    // drop the table.
+    // `seat` and `minutes` are left out on purpose: they only matter when first sitting down, and reconnecting over
+    // them would drop the table.
   }, [roomId, bot])
 
   const send = useCallback((message: Record<string, unknown>) => {

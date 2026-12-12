@@ -14,8 +14,8 @@ import { readSavedView, saveView, type ViewMode } from './tableView'
 type Props = {
   gameId: string
   title: string
-  /** One sentence under the title. */
-  lede: string
+  /** One sentence under the title, when the game needs explaining. */
+  lede?: string
   /** Offer a computer opponent after "Start a game". Only for games the server can play. */
   bots?: boolean
   /** Let the player choose a side before starting, e.g. white or black in chess. The first one is the default. */
@@ -54,9 +54,9 @@ export function Lobby({ gameId, title, lede, bots = false, sides, children }: Pr
 
   if (step === 'mode') {
     return (
-      <Steps title="How do you want to play?" onBack={() => setStep('home')}>
-        <Choice title="Multiplayer" detail="Play a friend online. You get a link to send them." onClick={startMultiplayer} />
-        <Choice title="Play a bot" detail="Practise against the computer." onClick={() => setStep('bot')} />
+      <Steps title="Choose an opponent" onBack={() => setStep('home')}>
+        <Choice title="Friend" detail="Online, by invite link." onClick={startMultiplayer} />
+        <Choice title="Bot" detail="Pick a strength next." onClick={() => setStep('bot')} />
       </Steps>
     )
   }
@@ -69,7 +69,7 @@ export function Lobby({ gameId, title, lede, bots = false, sides, children }: Pr
         <BackArrow /> Games
       </Link>
       <h1>{title}</h1>
-      <p className={styles.lede}>{lede}</p>
+      {lede && <p className={styles.lede}>{lede}</p>}
 
       {has3d && (
         <div className={styles.viewChoice} role="group" aria-label="Board style">
@@ -150,7 +150,8 @@ function BotPicker({ gameId, seatParam, onBack }: { gameId: string; seatParam: s
     setBots(null)
     setFailed(false)
     request<BotInfo[]>(`/v1/bots?game=${encodeURIComponent(gameId)}`).then(
-      (list) => alive && setBots(list),
+      // Only bots that can be played are offered.
+      (list) => alive && setBots(list.filter((bot) => bot.available)),
       () => alive && setFailed(true),
     )
     return () => {
@@ -170,16 +171,15 @@ function BotPicker({ gameId, seatParam, onBack }: { gameId: string; seatParam: s
       )}
       {!bots && !failed && <p className={styles.muted}>Loading bots…</p>}
       {bots && bots.length > 0 && (
-        <BotPreview bot={bots.find((b) => b.id === highlighted) ?? bots.find((b) => b.available) ?? bots[0]} />
+        <BotPreview bot={bots.find((b) => b.id === highlighted) ?? bots[0]} />
       )}
       {bots?.map((bot) => (
         <Choice
           key={bot.id}
           title={bot.name}
-          detail={bot.available ? bot.description : 'Not installed on this server yet.'}
+          detail={bot.description}
           avatar={<Avatar name={bot.name} src={botAvatarUrls(bot.id)} size={72} />}
           card
-          disabled={!bot.available}
           onHighlight={() => setHighlighted(bot.id)}
           onClick={() => navigate(`/games/${gameId}?room=${newRoomCode()}&bot=${bot.id}${seatParam}`)}
         />
@@ -215,7 +215,7 @@ function BotPreview({ bot }: { bot: BotInfo }) {
       <Avatar name={bot.name} src={botAvatarUrls(bot.id)} size={112} />
       <div className={styles.botPreviewText}>
         <p className={styles.botPreviewName}>{bot.name}</p>
-        <p className={styles.choiceDetail}>{bot.available ? bot.description : 'Not installed on this server yet.'}</p>
+        <p className={styles.choiceDetail}>{bot.description}</p>
       </div>
     </div>
   )
@@ -225,7 +225,6 @@ function Choice({
   title,
   detail,
   onClick,
-  disabled,
   avatar,
   card,
   onHighlight,
@@ -233,7 +232,6 @@ function Choice({
   title: string
   detail: string
   onClick: () => void
-  disabled?: boolean
   /** A picture shown at the left of the card. */
   avatar?: ReactNode
   /** Draw it as a square card: the picture on top, the words centred under it. */
@@ -248,7 +246,6 @@ function Choice({
         .filter(Boolean)
         .join(' ')}
       onClick={onClick}
-      disabled={disabled}
       onMouseEnter={onHighlight}
       onFocus={onHighlight}
     >

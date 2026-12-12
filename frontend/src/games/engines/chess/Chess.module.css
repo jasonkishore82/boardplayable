@@ -1,5 +1,5 @@
-/* The chess pages' backdrop: a dusk city picture (public/backgrounds/chess-dusk.webp) under a dark veil that keeps the
-   text readable. It covers the window and stays put while the page scrolls. */
+/* The look comes from tokens.css: colours, the two radii (--r-1, --r-2), the one shadow (--elev). The only motion is a
+   piece sliding to its square (Board.tsx). */
 .stage {
   /* Its own stacking layer, so the backdrop sits above the page's background but under the content. */
   position: relative;
@@ -7,23 +7,13 @@
   color: var(--text);
 }
 
+/* The chess pages' flat background. It covers the window and stays put while the page scrolls. */
 .backdrop {
   position: fixed;
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background:
-    linear-gradient(rgb(8 8 24 / 0.2), rgb(8 8 24 / 0.5)),
-    url('/backgrounds/chess-dusk.webp') 30% 50% / cover no-repeat,
-    #1b1840;
-}
-
-/* Light mode: a pale veil, so dark text reads over the picture. */
-:global([data-theme='light']) .backdrop {
-  background:
-    linear-gradient(rgb(244 246 251 / 0.72), rgb(244 246 251 / 0.86)),
-    url('/backgrounds/chess-dusk.webp') 30% 50% / cover no-repeat,
-    #eef1f6;
+  background: var(--c-bg);
 }
 
 /* When the player has chosen a backdrop in Profile, the app shell already shows it behind every page, so this
@@ -38,10 +28,6 @@
   grid-template-columns: repeat(8, 1fr);
   width: 100%;
   position: relative;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  overflow: hidden;
-  box-shadow: 0 8px 24px -10px rgb(0 0 0 / 0.35);
 }
 
 .square {
@@ -52,20 +38,18 @@
   padding: 0;
   border: 0;
   border-radius: 0;
-  font-size: clamp(22px, 8.4cqw, 76px); /* pieces grow with the board */
-  line-height: 1;
   cursor: default;
 }
 
-/* White and black squares, the same in light and dark mode. --sq is the square's own colour, so the highlights below
+/* The squares, from the board theme in tokens.css. --sq is the square's own colour, so the highlights below
    can be mixed with it. */
 .light {
-  --sq: #f1f1f1;
+  --sq: var(--b-light);
   background-color: var(--sq);
 }
 
 .dark {
-  --sq: #2a2a2a;
+  --sq: var(--b-dark);
   background-color: var(--sq);
 }
 
@@ -76,7 +60,7 @@
 }
 
 /* The piece being dragged leaves its square faint, and a copy follows the pointer. */
-.dragging > span:not(.coord) {
+.dragging > .piece {
   opacity: 0.3;
 }
 
@@ -84,7 +68,6 @@
   position: fixed;
   z-index: 50;
   transform: translate(-50%, -50%);
-  line-height: 1;
   pointer-events: none;
   cursor: grabbing;
 }
@@ -100,15 +83,15 @@
 }
 
 .last {
-  background-color: color-mix(in srgb, var(--accent) 55%, var(--sq));
+  background-image: linear-gradient(var(--b-last), var(--b-last));
 }
 
 .selected {
-  box-shadow: inset 0 0 0 3px var(--accent);
+  background-image: linear-gradient(var(--b-select), var(--b-select));
 }
 
 .check {
-  background-color: color-mix(in srgb, var(--danger) 60%, var(--sq));
+  background-image: var(--b-check);
 }
 
 /* A dot on empty squares you can move to, a ring on ones you can capture. */
@@ -118,109 +101,113 @@
   width: 28%;
   height: 28%;
   border-radius: 50%;
-  background: var(--accent);
-  opacity: 0.55;
+  background: var(--b-hint);
 }
 
 .capture::after {
   width: 86%;
   height: 86%;
   background: none;
-  border: 3px solid var(--accent);
-  opacity: 0.7;
+  border: 0.9cqw solid var(--b-hint);
 }
 
-.white {
-  color: #fdfbf6;
-  text-shadow: 0 0 1px #000, 0 0 2px #000, 0 1px 1px rgb(0 0 0 / 0.6);
-}
-
-.black {
-  color: #1d1b19;
-  /* A light edge, so black pieces stay visible on the dark squares. */
-  text-shadow: 0 0 1px #fff, 0 0 2px rgb(255 255 255 / 0.85), 0 0 4px rgb(255 255 255 / 0.4);
-}
-
-/* The dock. On a narrow window it sits under the board. On a wide one it is a column beside the board's right edge:
-   the table leaves room for it (see .play[data-wide] in Room.module.css). Its icons grow toward the pointer. */
-.dockSide {
-  position: relative;
+/* A piece fills its square. The drawings have their own margin. */
+.piece {
+  display: block;
   width: 100%;
-  height: 124px;
+  height: 100%;
+  pointer-events: none;
+  user-select: none;
 }
 
-@media (min-width: 1100px) {
-  .dockSide {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: calc(100% + 12px);
-    width: 96px;
-    height: auto;
-  }
+.square > .piece {
+  position: absolute;
+  inset: 0;
 }
 
 /* Rank numbers down the left edge, file letters along the bottom. */
 .coord {
   position: absolute;
-  color: #6b6b6b;
-  font-size: 11px;
-  font-weight: 600;
+  z-index: 1; /* a piece never hides them */
+  color: var(--b-coord-on-light);
+  font-size: clamp(9px, 1.8cqw, 15px); /* grows with the board, like the pieces */
+  font-weight: 700;
   line-height: 1;
   pointer-events: none;
 }
 
 .dark .coord {
-  color: #b5b5b5;
+  color: var(--b-coord-on-dark);
 }
 
 .rank {
-  top: 4px;
-  left: 5px;
+  top: 0.5cqw;
+  left: 0.6cqw;
 }
 
 .file {
-  right: 5px;
-  bottom: 4px;
+  right: 0.6cqw;
+  bottom: 0.5cqw;
 }
 
-/* Who is playing, above and below the board. */
 .area {
   position: relative;
-  display: grid;
-  gap: var(--space-2);
   width: 100%;
 }
 
+/* One player. On a narrow screen this is a strip above or below the board: the name over the rating and the taken
+   pieces, with the clock at the right. Its height never changes, so the board stays put. */
 .player {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: 20px 18px;
+  grid-template-areas:
+    'picture name name clock'
+    'picture rating taken clock';
   align-items: center;
-  gap: var(--space-3);
+  column-gap: var(--s-2);
   min-width: 0;
-  color: var(--text-muted);
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.player.turn {
-  color: var(--text);
 }
 
 .name {
+  grid-area: name;
   overflow: hidden;
+  font-size: var(--f-15);
+  font-weight: 600;
+  line-height: 20px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* A rounded-square profile picture: the player's initials on their side's colour. */
+/* The Elo rating, and the change after a rated game. */
+.rating {
+  grid-area: rating;
+  color: var(--text-muted);
+  font-size: var(--f-13);
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.ratingUp {
+  color: var(--c-win);
+  font-weight: 700;
+}
+
+.ratingDown {
+  color: var(--c-loss);
+  font-weight: 700;
+}
+
+/* A square profile picture: the player's initials on their side's colour. */
 .avatar {
   display: grid;
-  flex: none;
+  grid-area: picture;
   place-items: center;
   width: 36px;
   height: 36px;
   border: 1px solid var(--border-strong);
-  border-radius: 10px;
+  border-radius: var(--r-2);
   font-size: 14px;
   font-weight: 700;
 }
@@ -235,143 +222,251 @@
   color: #fdfbf6;
 }
 
-/* The moves so far, in the side panel. */
-/* The move list is a card like the chat, with the same width and height (--panel-height comes from the table). */
-.movesCard {
+/* Above the tabs once the game is over. */
+.result {
+  margin: 0;
+  padding: var(--space-4);
+  border-bottom: 1px solid var(--border);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+/* The pieces a player has taken, strongest first and pieces of a kind tucked together, then how far they are ahead.
+   They sit on the board's dark-square colour, so both colours of piece show in light and dark mode. */
+.taken {
   display: flex;
-  flex-direction: column;
-  height: var(--moves-height, var(--panel-height));
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
+  grid-area: taken;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+  height: 18px;
+  color: var(--text-muted);
+  font-size: var(--f-13);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.tray {
+  display: flex;
+  min-width: 0;
+  padding: 0 2px;
+  background: var(--b-dark);
+  border-radius: var(--r-1);
   overflow: hidden;
 }
 
-.movesHead {
+.tray > .piece {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.tray > .piece + .piece {
+  margin-left: -3px;
+}
+
+.tray > .piece + .takenSame {
+  margin-left: -11px;
+}
+
+/* Beside the board there is room to spare below, so the taken pieces get their own line once there are any. */
+@media (min-width: 1000px) {
+  .player {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: 20px 18px auto;
+    grid-template-areas:
+      'picture name clock'
+      'picture rating clock'
+      'taken taken taken';
+    column-gap: var(--s-3);
+    padding: var(--s-3) var(--s-4);
+  }
+
+  .taken {
+    margin-top: var(--s-2);
+  }
+}
+
+/* ---------- The moves: White's and Black's in two columns, and the buttons that step through them ---------- */
+
+.moveList {
   display: flex;
-  align-items: center;
-  min-height: 64px;
-  margin: 0;
-  padding: 0 var(--space-4);
-  border-bottom: 1px solid var(--border);
-  color: var(--text);
-  font-size: 15px;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .moves {
-  display: grid;
   flex: 1;
-  align-content: start;
-  gap: 2px;
   min-height: 0;
   margin: 0;
-  padding: var(--space-3) var(--space-4);
+  padding: var(--s-2) 0;
   overflow-y: auto;
   list-style: none;
-  font-size: 16px;
+  font-size: var(--f-15);
   font-variant-numeric: tabular-nums;
 }
 
 .moves li {
   display: grid;
-  grid-template-columns: 2.4em 1fr 1fr;
-  gap: var(--space-2);
-  padding: 4px var(--space-2);
+  grid-template-columns: 32px 1fr 1fr;
+  align-items: center;
+  gap: var(--s-1);
+  padding: 1px var(--s-4);
+}
+
+.moves li:nth-child(even) {
+  background: color-mix(in srgb, var(--c-surface-2) 50%, transparent);
 }
 
 .moveNumber {
   color: var(--text-faint);
+  font-size: var(--f-13);
 }
 
-.lastMove {
-  background: var(--accent-soft);
-  border-radius: 4px;
+.move {
+  justify-self: start;
+  min-width: 48px;
+  height: 28px;
+  padding: 0 var(--s-2);
+  background: none;
+  border: 0;
+  border-radius: var(--r-1);
   color: var(--text);
-  font-weight: 600;
-}
-
-.noMoves {
-  display: block !important;
-  color: var(--text-muted);
-}
-
-/* The pieces a player has taken, in a row after their name: strongest first, and pieces of the same kind tucked
-   close together. The row is cut off rather than wrapped, so the strip never grows taller. */
-.taken {
-  display: flex;
-  flex: 0 1 auto;
-  align-items: center;
-  min-width: 0;
-  height: 36px;
-  overflow: hidden;
-  font-size: 22px;
-  line-height: 1;
+  font: inherit;
+  text-align: left;
   white-space: nowrap;
 }
 
-.taken > span {
-  flex: none;
-  margin-left: 3px;
-}
-
-.taken > .takenSame {
-  margin-left: -7px;
-}
-
-/* White or Black, at the right end of your own name strip: a small two-part switch. Once a move has been played it
-   stays on show, dimmed, with a padlock, and can't be pressed. */
-.sides {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 2px;
-  margin-left: auto;
-  padding: 3px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--text) 5%, transparent);
-  color: var(--text-faint);
-}
-
-.sides svg {
-  margin: 0 2px 0 6px;
-}
-
-.side {
-  padding: 4px 12px;
-  background: none;
-  border: 0;
-  border-radius: 999px;
-  color: var(--text-faint);
-  font-size: 13px;
-  font-weight: 500;
+.move:not(:disabled) {
   cursor: pointer;
-  transition: color 240ms var(--ease), background-color 240ms var(--ease);
 }
 
-.side:hover:not(:disabled) {
-  color: var(--text);
+.move:hover:not(:disabled) {
+  background: var(--c-line);
 }
 
-.side[aria-pressed='true'] {
-  background: var(--text);
-  color: var(--bg);
+/* The move whose position is on the board. */
+.move[aria-current],
+.move[aria-current]:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
 }
 
-.side:disabled {
-  cursor: not-allowed;
+.moves .noMoves {
+  display: block;
+  padding: var(--s-1) var(--s-4);
+  background: none;
+  color: var(--text-muted);
 }
 
-.sides[data-locked] {
-  opacity: 0.55;
+.steps {
+  display: flex;
+  flex: none;
+  gap: var(--s-1);
+  padding: var(--s-1) var(--s-2);
+  border-top: 1px solid var(--border);
 }
 
-/* On a narrow screen the strip may wrap, so the name, the taken pieces and the switch all stay readable. */
-@media (max-width: 719px) {
-  .player {
-    flex-wrap: wrap;
+.step,
+.copyMoves,
+.live {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  height: 36px;
+  padding: 0 var(--s-2);
+  background: none;
+  border: 0;
+  border-radius: var(--r-2);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--f-13);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.copyMoves,
+.live {
+  margin-left: auto;
+  padding: 0 var(--s-3);
+}
+
+.step:hover:not(:disabled),
+.copyMoves:hover:not(:disabled) {
+  background: var(--c-surface-2);
+  color: var(--text);
+}
+
+.step:disabled,
+.copyMoves:disabled {
+  color: var(--c-text-3);
+  cursor: default;
+}
+
+/* Shown only while an earlier position is on the board. */
+.live {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.live:hover {
+  background: var(--accent-hover);
+}
+
+.move:focus-visible,
+.step:focus-visible,
+.copyMoves:focus-visible,
+.live:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+/* Under the board the moves run along one line that scrolls sideways. */
+@media (max-width: 999px) {
+  .moves {
+    display: flex;
+    flex: none;
+    padding: 0 var(--s-3);
+    overflow: auto hidden;
+    scrollbar-width: none;
+  }
+
+  .moves li {
+    display: flex;
+    flex: none;
+    gap: 0;
+    padding: 0 var(--s-1) 0 0;
+  }
+
+  .moves li:nth-child(even) {
+    background: none;
+  }
+
+  .move {
+    min-width: 0;
+    height: 32px;
+    margin: 6px 0;
+  }
+
+  .moves .noMoves {
+    padding: 0 var(--s-1);
+    line-height: 44px;
+  }
+
+  .step {
+    flex: 1;
+    height: 44px;
+  }
+
+  .copyMoves,
+  .live {
+    flex: 2;
+    height: 44px;
   }
 }
 
@@ -385,9 +480,7 @@
   display: grid;
   place-items: center;
   padding: var(--space-3);
-  background: rgb(3 6 12 / 0.6);
-  border-radius: var(--radius);
-  animation: promo-fade 180ms var(--ease);
+  background: rgb(0 0 0 / 0.5);
 }
 
 .promo {
@@ -398,10 +491,9 @@
   padding: var(--space-5);
   background: var(--surface-raised);
   border: 1px solid var(--border-strong);
-  border-radius: 20px;
-  box-shadow: 0 24px 60px rgb(0 0 0 / 0.5);
+  border-radius: var(--r-2);
+  box-shadow: var(--elev);
   color: var(--text);
-  animation: promo-rise 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .promoTitle {
@@ -423,41 +515,34 @@
   padding: var(--space-3) var(--space-1) var(--space-2);
   background: var(--overlay);
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--r-2);
   color: var(--text-muted);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-  transition:
-    scale 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-color var(--duration) var(--ease),
-    color var(--duration) var(--ease);
 }
 
 .promoChoice:hover,
 .promoChoice:focus-visible {
   background: var(--overlay-strong);
   color: var(--text);
-  scale: 1.05;
 }
 
-/* The piece sits on a mid-grey tile, so both white and black pieces stand out on it. */
+/* The piece sits on a dark-square tile, so both white and black pieces stand out on it. */
 .promoPiece {
   display: grid;
   place-items: center;
   width: 100%;
   aspect-ratio: 1;
-  background: #8a92a6;
-  border-radius: 10px;
-  font-size: clamp(30px, 9vw, 46px);
-  line-height: 1;
+  background: var(--b-dark);
+  border-radius: var(--r-1);
 }
 
 .promoCancel {
   padding: 4px 10px;
   background: none;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-2);
   color: var(--text-muted);
   font-size: 14px;
   cursor: pointer;
@@ -467,96 +552,106 @@
   color: var(--text);
 }
 
-@keyframes promo-fade {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes promo-rise {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.97);
-  }
-}
-
 /* A bot's portrait in the name strip: the same size and corners as the initials square. */
 .portrait {
-  border-radius: 10px !important;
+  grid-area: picture;
+  border-radius: var(--r-2) !important;
 }
-
-/* ---------- Before the game: the board blurred under a "Start game" card ---------- */
 
 .boardWrap {
   position: relative;
   width: 100%;
 }
 
-.boardWrap > :first-child {
-  transition: filter 500ms cubic-bezier(0.22, 1, 0.36, 1);
+/* Each side's clock. The one whose turn it is is filled in; under 20 seconds it turns red. */
+.clock {
+  grid-area: clock;
+  min-width: 96px;
+  padding: 0 var(--s-2);
+  background: var(--c-surface-2);
+  border-radius: var(--r-2);
+  color: var(--text-muted);
+  font-size: 26px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  line-height: 38px;
+  text-align: right;
 }
 
-.boardWrap[data-waiting] > :first-child {
-  filter: blur(6px) brightness(0.7);
-  pointer-events: none;
+.player[data-turn] .clock {
+  background: var(--text);
+  color: var(--bg);
 }
 
-.startOverlay {
-  position: absolute;
+.clock[data-low] {
+  color: var(--danger);
+}
+
+.player[data-turn] .clock[data-low] {
+  background: var(--danger);
+  color: #fff;
+}
+
+@media (min-width: 1000px) {
+  .clock {
+    min-width: 116px;
+    font-size: var(--f-32);
+  }
+}
+
+/* In a game with no clock, the same corner says whose turn it is. */
+.toMove {
+  grid-area: clock;
+  padding: 0 var(--s-2);
+  background: var(--text);
+  border-radius: var(--r-1);
+  color: var(--bg);
+  font-size: var(--f-13);
+  font-weight: 600;
+  line-height: 24px;
+}
+
+/* The "Resign this game?" pop-up, over the whole page. */
+.dialogBackdrop {
+  position: fixed;
   inset: 0;
-  z-index: 5;
+  z-index: 1000;
   display: grid;
   place-items: center;
-  padding: var(--space-4);
-  animation: promo-fade 240ms var(--ease);
+  padding: 16px;
+  background: rgb(0 0 0 / 0.5);
 }
 
-.startCard {
+.dialog {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-3);
   justify-items: center;
-  max-width: 320px;
-  padding: var(--space-5) var(--space-6);
-  background: rgb(10 14 26 / 0.72);
-  border: 1px solid rgb(255 255 255 / 0.12);
-  border-radius: 20px;
-  box-shadow: 0 24px 60px rgb(0 0 0 / 0.45);
-  backdrop-filter: blur(8px);
-  color: #fff;
+  width: min(380px, 100%);
+  padding: var(--space-5);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-2);
+  box-shadow: var(--elev);
+  color: var(--text);
   text-align: center;
-  animation: promo-rise 320ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.startCard .sides {
-  margin-left: 0;
+.dialogTitle {
+  margin: 0;
+  font-size: 19px;
 }
 
-.startNote {
-  color: #d5dbe8;
-  font-size: 15px;
+.dialogText {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 14px;
 }
 
-.startCard > button {
-  min-width: 180px;
-}
-
-/* On a phone the board is small, so the start card is too. */
-@media (max-width: 719px) {
-  .startCard {
-    gap: var(--space-3);
-    padding: var(--space-4);
-  }
-
-  .startNote {
-    font-size: 14px;
-  }
-
-  .startCard > button {
-    min-width: 0;
-    width: 100%;
-  }
-
-  .dockSide {
-    height: 96px;
-  }
+.dialogActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: center;
+  margin-top: var(--space-2);
 }

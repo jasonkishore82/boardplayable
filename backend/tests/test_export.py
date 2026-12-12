@@ -15,7 +15,7 @@ def test_plan_matches_the_local_data(tmp_path):
         conn.execute("insert into users values ('u1', 'ada@example.com', '$2b$12$hash', ?)", (now,))
         conn.execute("insert into users values ('u2', 'bob@example.com', null, ?)", (now,))
         conn.execute("insert into profiles values ('u1', 'ada', null, ?, ?)", (now, now))
-        conn.execute("insert into game_stats values ('u1', 'chess', 3, 2, ?)", (now,))
+        conn.execute("insert into game_stats (user_id, game_id, played, won, updated_at) values ('u1', 'chess', 3, 2, ?)", (now,))
 
     plan = build_plan(db)
     ada, bob = plan["users"]
