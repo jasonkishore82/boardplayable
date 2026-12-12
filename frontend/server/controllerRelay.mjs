@@ -1,4 +1,4 @@
-// Phone-as-controller relay for the gyro games (Free Flight, Cricket nets, Bowling, Badminton). Development only (`vite` / `npm run dev`).
+// Phone-as-controller relay for the gyro games (Free Flight, Cricket nets, Bowling, Badminton, Dogfight). Development only (`vite` / `npm run dev`).
 //
 // Phones only share motion sensors with secure (https) pages, but the app itself runs on plain http, so the relay
 // listens on two extra ports:
@@ -24,7 +24,7 @@ export const PHONE_PORT = 5180;
 export const GAME_PORT = 5181;
 const WS_PATH = '/gyro-ws';
 const ROOM_RE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$/;
-const GAMES = new Set(['free-flight', 'cricket', 'bowling', 'badminton']);
+const GAMES = new Set(['free-flight', 'cricket', 'bowling', 'badminton', 'dogfight']);
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CONTROLLERS_DIR = path.join(here, '..', 'controllers');
@@ -208,30 +208,41 @@ export default function controllerRelay() {
 
       relay.attach(phone, 'phone');
       relay.attach(game, 'game');
-      // When Vite restarts (e.g. after a config change) the old relay may still hold the ports for a moment, so a busy
-      // port is retried for a few seconds before giving up.
-      const listen = (srv, port, label, tries = 20) => {
-        srv.once('error', (err) => {
-          if (err.code === 'EADDRINUSE' && tries > 0) {
-            setTimeout(() => listen(srv, port, label, tries - 1), 300);
-            return;
-          }
-          console.log(`  [controller] ${label} port ${port} unavailable (${err.code}); phone controllers are off.`);
-        });
-        srv.listen(port, '0.0.0.0');
+      // The two ports belong together: the phones on one only reach games on the other through the same process. With
+      // several dev servers of this project running, they all restart at once when this file changes and could end up
+      // with one port each. So: the phone port first, then the game port, and give the first back if the second is
+      // busy. A server that gets neither keeps trying, and takes over when the one holding them stops.
+      const open = (srv, port) => new Promise((resolve, reject) => {
+        srv.once('error', reject);
+        srv.listen(port, '0.0.0.0', () => { srv.off('error', reject); resolve(); });
+      });
+      let stopped = false;
+      let timer;
+      const claim = async (tries = 0) => {
+        if (stopped) return;
+        try {
+          await open(phone, PHONE_PORT);
+          try { await open(game, GAME_PORT); } catch (err) { await new Promise((r) => phone.close(r)); throw err; }
+          if (stopped) { phone.close(); game.close(); }
+        } catch (err) {
+          if (tries === 20) console.log(`  [controller] ports ${PHONE_PORT} and ${GAME_PORT} are taken (${err.code}), probably by another dev server, which then serves the phones.`);
+          timer = setTimeout(() => claim(tries + 1), tries < 20 ? 300 : 3000);
+          timer.unref();
+        }
       };
-      listen(phone, PHONE_PORT, 'phone');
-      listen(game, GAME_PORT, 'game');
+      claim();
       servers = [phone, game];
 
       server.httpServer?.once('listening', () => {
         setTimeout(() => {
-          console.log('\n  Phone controllers (Free Flight, Cricket nets, Bowling, Badminton): scan the QR code on the game\'s menu.');
+          console.log('\n  Phone controllers (Free Flight, Cricket nets, Bowling, Badminton, Dogfight): scan the QR code on the game\'s menu.');
           for (const ip of ips) console.log(`  Controller pages:  https://${ip}:${PHONE_PORT}/controller/<game>.html`);
           console.log('  Self-signed certificate: on the phone choose "Advanced" / "Show Details" and continue.\n');
         }, 50);
       });
       server.httpServer?.once('close', () => {
+        stopped = true;
+        clearTimeout(timer);
         relay?.close();
         for (const s of servers) s.close();
       });

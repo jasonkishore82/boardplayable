@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="theme-color" content="#0c1a2e" />
+<title>Dogfight controller</title>
+<!--
+  The phone as Dogfight's stick: tilt to fly, thumbs on Fire, Missile and Boost. Your eyes are on the big screen while
+  you fly, so the three buttons are as large as the phone allows, and the phone buzzes for what you'd otherwise have to
+  look down for (a lock, a hit on you, a kill). Served by server/controllerRelay.mjs.
+
+  Two layouts share one page: "idle" (menu, paused, shot down) and "fly". Each works upright and sideways.
+-->
+<style>
+  :root {
+    --bg:#0c1a2e; --well:#152840; --edge:#2b4260; --text:#f4f8fc; --dim:#a9bbd0;
+    --red:#cf3a30; --red-down:#f0564a; --sky:#6db7e4; --sea:#17517c; --good:#58d68d; --low:#ff6a5a; --amber:#ffc15e;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  html, body {
+    height:100%; overflow:hidden; background:var(--bg); color:var(--text);
+    font:16px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; overscroll-behavior:none;
+  }
+  [hidden] { display:none !important; }
+  button { border:0; border-radius:12px; background:none; color:inherit; font:inherit; font-weight:600; line-height:1.2; touch-action:none; }
+  button:focus-visible, input:focus-visible { outline:3px solid #fff; outline-offset:2px; }
+  h1 { font-size:30px; font-weight:700; line-height:1.1; letter-spacing:-.02em; }
+  p { color:var(--dim); }
+
+  .main { min-height:56px; padding:14px 20px; background:var(--red); font-size:19px; font-weight:700; }
+  .main:active { background:var(--red-down); }
+  .plain { min-height:48px; padding:10px 14px; border:1.5px solid var(--edge); }
+  .plain:active { background:var(--well); }
+
+  /* ---------- the deck ---------- */
+  #deck {
+    height:100%; display:grid; gap:12px;
+    padding:max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  }
+  #deck[data-view='fly'] { grid-template:auto minmax(0, 1fr) minmax(0, .72fr) / 1fr 1.25fr; grid-template-areas:'mid mid' 'missile fire' 'boost fire'; }
+  #deck[data-view='idle'] { grid-template:minmax(0, 1fr) auto / minmax(0, 1fr); grid-template-areas:'mid' 'panel'; gap:24px; padding-left:24px; padding-right:24px; }
+  #deck[data-view='fly'] #panel, #deck[data-view='idle'] .zone, #deck[data-view='idle'] .flying { display:none; }
+  #deck.lefty[data-view='fly'] { grid-template-columns:1.25fr 1fr; grid-template-areas:'mid mid' 'fire missile' 'fire boost'; }
+
+  #mid { grid-area:mid; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; min-height:0; }
+  #panel { grid-area:panel; display:flex; flex-direction:column; justify-content:center; gap:14px; max-width:440px; width:100%; margin:0 auto; }
+  #panel .row { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:10px; }
+
+  /* The horizon leans and slides with the stick, so it shows exactly what the jet is being told. */
+  #dial { --d:min(56vw, 30vh); position:relative; width:var(--d); height:var(--d); flex:none; overflow:hidden; border-radius:50%; border:3px solid var(--edge); background:var(--sky); }
+  #deck[data-view='fly'] #dial { --d:min(40vw, 20vh); }
+  #world { position:absolute; inset:-50%; }
+  #world::after { content:''; position:absolute; left:0; right:0; top:50%; bottom:0; background:var(--sea); border-top:2px solid #e9f5fd; }
+  #wings { position:absolute; inset:0; width:100%; height:100%; }
+
+  #gauges { width:min(260px, 100%); display:grid; gap:8px; }
+  .line { display:flex; justify-content:space-between; gap:12px; color:var(--dim); font-size:15px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .line b { color:var(--text); font-weight:700; }
+  #hull { height:10px; border-radius:5px; background:var(--well); overflow:hidden; }
+  #hull i { display:block; height:100%; background:var(--good); transition:width .16s ease-out; }
+  #hull.low i { background:var(--low); }
+  #small { display:flex; gap:10px; }
+  #small button { min-height:44px; padding:8px 14px; font-size:15px; white-space:nowrap; }
+
+  .zone { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; background:var(--well); border:2px solid var(--edge); border-radius:22px; font-size:20px; font-weight:700; }
+  #fire { grid-area:fire; background:var(--red); border-color:var(--red); font-size:28px; }
+  #fire.on { background:var(--red-down); border-color:#fff; }
+  #missile { grid-area:missile; }
+  #boost { grid-area:boost; }
+  #boost.on { background:#2d6692; border-color:#fff; }
+  #missile.on { background:var(--edge); }
+  #missile.lock { background:#fff; border-color:#fff; color:#b3261c; }
+  #missile.none { color:var(--dim); }
+  #rack { display:flex; gap:5px; }
+  #rack i { width:8px; height:22px; border-radius:4px 4px 1px 1px; background:currentColor; opacity:.22; }
+  #rack i.in { opacity:1; }
+
+  @media (orientation:landscape) {
+    #deck[data-view='fly'] { grid-template:minmax(0, 1.35fr) minmax(0, 1fr) / 1fr minmax(180px, 28vw) 1fr; grid-template-areas:'missile mid fire' 'boost mid fire'; }
+    #deck.lefty[data-view='fly'] { grid-template-columns:1fr minmax(180px, 28vw) 1fr; grid-template-areas:'fire mid missile' 'fire mid boost'; }
+    #deck[data-view='idle'] { grid-template:minmax(0, 1fr) / 1fr 1.2fr; grid-template-areas:'mid panel'; }
+    #dial { --d:min(34vw, 58vh); }
+    #deck[data-view='fly'] #dial { --d:min(24vw, 40vh); }
+  }
+
+  /* ---------- link trouble, over everything ---------- */
+  #notice { position:fixed; z-index:8; left:50%; top:max(10px, env(safe-area-inset-top)); transform:translateX(-50%); width:max-content; max-width:calc(100% - 24px); padding:9px 16px; border-radius:10px; background:var(--amber); color:#2b1a00; font-size:15px; font-weight:600; text-align:center; }
+
+  /* ---------- joining and settings ---------- */
+  .sheet { position:fixed; z-index:5; inset:0; overflow:auto; touch-action:pan-y; background:var(--bg); padding:max(20px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); display:flex; }
+  .sheet > div { width:min(420px, 100%); margin:auto; display:flex; flex-direction:column; gap:16px; }
+  #settings { z-index:6; }
+  #code { width:100%; height:68px; border:2px solid var(--edge); border-radius:12px; background:var(--well); color:var(--text); text-align:center; text-indent:.35em; font:700 32px/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing:.35em; text-transform:uppercase; user-select:text; -webkit-user-select:text; }
+  .msg { color:var(--amber); }
+  .msg:empty { display:none; }
+  .how { display:grid; gap:10px; list-style:none; }
+  .how li { display:grid; grid-template-columns:34px 1fr; gap:14px; align-items:center; color:var(--dim); }
+  .how b { color:var(--text); font-weight:600; }
+  .how svg { width:34px; height:34px; fill:none; stroke:var(--sky); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .opt { display:grid; grid-template-columns:1fr auto; align-items:center; gap:4px 16px; min-height:40px; }
+  .opt input[type=range] { grid-column:1 / -1; width:100%; height:32px; accent-color:var(--red); touch-action:pan-x; }
+  .opt input[type=checkbox] { width:26px; height:26px; accent-color:var(--red); }
+  .opt output { font-weight:700; font-variant-numeric:tabular-nums; }
+</style>
+</head>
+<body>
+  <main id="deck" data-view="idle">
+    <section id="mid">
+      <div id="dial">
+        <div id="world"></div>
+        <svg id="wings" viewBox="0 0 100 100" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M22 50h18l5 7h10l5-7h18" stroke="#0c1a2e" stroke-width="7" />
+          <path d="M22 50h18l5 7h10l5-7h18" stroke="#fff" stroke-width="3.4" />
+        </svg>
+      </div>
+      <div id="gauges" class="flying">
+        <div class="line"><b id="vScore">0</b><span id="vWave"></span></div>
+        <div id="hull" role="img" aria-label="Hull"><i></i></div>
+      </div>
+      <div id="small">
+        <button id="btnPause" class="plain flying">Pause</button>
+        <button id="btnLevel" class="plain">Set level</button>
+      </div>
+    </section>
+
+    <section id="panel">
+      <h1 id="title">Ready</h1>
+      <p id="line"></p>
+      <button id="btnPrimary" class="main">Take off</button>
+      <div class="row">
+        <button id="btnMenu" class="plain" hidden>Menu</button>
+        <button id="btnSettings" class="plain">Settings</button>
+        <button id="btnLeave" class="plain">Leave</button>
+      </div>
+    </section>
+
+    <button id="missile" class="zone"><span id="vMissile">Missile</span><span id="rack" aria-hidden="true"></span></button>
+    <button id="boost" class="zone">Boost</button>
+    <button id="fire" class="zone">Fire</button>
+  </main>
+
+  <div id="notice" role="status" hidden></div>
+
+  <div id="join" class="sheet" hidden>
+    <div>
+      <h1>Dogfight</h1>
+      <p>Type the game code from the menu on the big screen.</p>
+      <input id="code" maxlength="4" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" inputmode="text" aria-label="Game code" />
+      <button id="btnJoin" class="main">Join</button>
+      <p id="joinMsg" class="msg" role="status"></p>
+    </div>
+  </div>
+
+  <div id="motion" class="sheet" hidden>
+    <div>
+      <h1>Fly with this phone</h1>
+      <ul class="how">
+        <li>
+          <svg viewBox="0 0 34 34" aria-hidden="true"><rect x="6" y="11" width="22" height="12" rx="2.5" transform="rotate(-16 17 17)" /></svg>
+          <span><b>Lean it left or right</b> to turn</span>
+        </li>
+        <li>
+          <svg viewBox="0 0 34 34" aria-hidden="true"><path d="M11 29 19 8" stroke-width="4.5" /><path d="M24 6c4 3 5 7 4 12M24.500 15l3.300 3.400 3.800-2.800" /></svg>
+          <span><b>Tip the top away</b> to dive, toward you to climb</span>
+        </li>
+      </ul>
+      <p>Sideways in both hands works best. Keep your eyes on the big screen.</p>
+      <button id="btnMotion" class="main">Turn on motion</button>
+      <p id="motionMsg" class="msg" role="status"></p>
+    </div>
+  </div>
+
+  <div id="settings" class="sheet" hidden>
+    <div>
+      <h1>Settings</h1>
+      <label class="opt"><span>Lean for a full turn</span><output id="sensV"></output><input id="sens" type="range" min="12" max="45" step="1" /></label>
+      <label class="opt"><span>Swap climb and dive</span><input id="invert" type="checkbox" /></label>
+      <label class="opt"><span>Fire on the left</span><input id="lefty" type="checkbox" /></label>
+      <label class="opt"><span>Vibration</span><input id="haptics" type="checkbox" /></label>
+      <button id="btnDone" class="main">Done</button>
+    </div>
+  </div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const D2R = Math.PI / 180, R2D = 180 / Math.PI;
+const deck = $('deck');
+
+// ---------- settings ----------
+const KEY = 'bp-dogfight-pad';
+const cfg = { sens: 26, invert: false, lefty: false, haptics: true };
+try { Object.assign(cfg, JSON.parse(localStorage.getItem(KEY)) || {}); } catch {}
+function applySettings() {
+  $('sens').value = cfg.sens;
+  $('sensV').textContent = cfg.sens + '°';
+  for (const k of ['invert', 'lefty', 'haptics']) $(k).checked = cfg[k];
+  deck.classList.toggle('lefty', cfg.lefty);
+  try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch {}
+}
+$('sens').oninput = (e) => { cfg.sens = +e.target.value; applySettings(); };
+for (const k of ['invert', 'lefty', 'haptics']) $(k).onchange = (e) => { cfg[k] = e.target.checked; applySettings(); };
+applySettings();
+$('btnSettings').onclick = () => { $('settings').hidden = false; };
+$('btnDone').onclick = () => { $('settings').hidden = true; };
+
+// ---------- link ----------
+// Each game screen has its own code; this phone only talks to that one game.
+const CODE_RE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$/;
+let ws = null;
+let room = null;
+let checking = false; // a typed code: make sure that game exists before going on
+let motionOn = false;
+let retry;
+
+function notice(text) { $('notice').hidden = !text; $('notice').textContent = text || ''; }
+function showJoin(message) {
+  $('join').hidden = false;
+  $('motion').hidden = true;
+  $('settings').hidden = true;
+  $('joinMsg').textContent = message || '';
+  $('code').value = '';
+  notice('');
+}
+function showMotion() {
+  $('join').hidden = true;
+  $('motion').hidden = motionOn;
+}
+
+function connect() {
+  if (!room) return;
+  const sock = new WebSocket(`wss://${location.host}/gyro-ws`);
+  ws = sock;
+  sock.onopen = () => sock.send(JSON.stringify({ type: 'hello', role: 'phone', room }));
+  sock.onclose = () => {
+    if (ws !== sock) return; // replaced by leave() or a newer socket
+    if (!checking) notice('Reconnecting…');
+    retry = setTimeout(connect, 1000);
+  };
+  sock.onmessage = (e) => {
+    let m; try { m = JSON.parse(e.data); } catch { return; }
+    if (m.type === 'joined') {
+      if (checking && !m.games) { leave(); showJoin(`No game is showing the code ${m.room}.`); return; }
+      checking = false;
+      history.replaceState(null, '', `?room=${m.room}`);
+      showMotion();
+    }
+    else if (m.type === 'error') { leave(); showJoin('That isn\'t a game code. They have 4 letters or numbers.'); }
+    else if (m.type === 'kicked') { leave(); showJoin('Another phone has joined this game.'); }
+    else if (m.type === 'status') notice(m.games ? '' : 'Open Dogfight on the big screen');
+    else if (m.type === 'state') applyState(m);
+    else if (m.type === 'haptic') haptic(m.pattern);
+    else if (m.type === 'calibrate') setLevel();
+  };
+}
+// Tilt is resent ~60 times a second, so when Wi-Fi stalls skip frames rather than queue them: a queue adds lag and
+// delays the pong the relay waits for. Buttons and other messages always go out.
+const send = (m) => {
+  if (!ws || ws.readyState !== 1) return;
+  if (m.type === 'tilt' && ws.bufferedAmount > 512) return;
+  ws.send(JSON.stringify(m));
+};
+const act = (action) => send({ type: 'action', action });
+
+function join(code) {
+  code = String(code || '').trim().toUpperCase();
+  if (!CODE_RE.test(code)) { $('joinMsg').textContent = 'Codes have 4 letters or numbers, like K7QM.'; return; }
+  leave();
+  room = code;
+  checking = true;
+  $('joinMsg').textContent = 'Connecting…';
+  connect();
+}
+
+// Disconnect from the current game and stop reconnecting.
+function leave() {
+  clearTimeout(retry);
+  releaseHolds();
+  const sock = ws;
+  ws = null;
+  room = null;
+  checking = false;
+  if (sock) { sock.onclose = null; sock.onmessage = null; sock.close(); }
+  history.replaceState(null, '', location.pathname);
+}
+
+// ---------- what the game says ----------
+// { mode: menu | flying | paused | down | over, hp, missiles, rack, locked, score, best, wave, left }
+// "down" is the moment after being shot down, before the result is up on the big screen.
+let mode = 'menu';
+let changedAt = 0;
+const num = (n) => Number(n || 0).toLocaleString();
+function applyState(m) {
+  if (m.mode !== mode) changedAt = performance.now();
+  mode = m.mode;
+  deck.dataset.view = mode === 'flying' || mode === 'down' ? 'fly' : 'idle';
+  holdScreen(mode === 'flying');
+  if (mode !== 'flying') releaseHolds();
+  else $('settings').hidden = true; // started from the big screen
+
+  $('vScore').textContent = num(m.score);
+  $('vWave').textContent = m.wave ? `Wave ${m.wave}, ${m.left} left` : 'Get ready';
+  $('hull').firstElementChild.style.width = clamp(m.hp, 0, 100) + '%';
+  $('hull').classList.toggle('low', m.hp <= 30);
+
+  while ($('rack').childElementCount < m.rack) $('rack').append(document.createElement('i'));
+  [...$('rack').children].forEach((el, i) => el.classList.toggle('in', i < m.missiles));
+  $('missile').classList.toggle('lock', !!m.locked && m.missiles > 0);
+  $('missile').classList.toggle('none', !m.missiles);
+  $('vMissile').textContent = !m.missiles ? 'Reloading' : m.locked ? 'Locked' : 'Missile';
+
+  $('btnMenu').hidden = mode === 'menu';
+  if (mode === 'menu') {
+    $('title').textContent = 'Ready';
+    $('line').textContent = 'Hold the phone how you want to fly. That becomes level when you take off.';
+    $('btnPrimary').textContent = 'Take off';
+  } else if (mode === 'paused') {
+    $('title').textContent = 'Paused';
+    $('line').textContent = `${num(m.score)} points, wave ${m.wave || 1}`;
+    $('btnPrimary').textContent = 'Resume';
+  } else if (mode === 'over') {
+    $('title').textContent = `${num(m.score)} points`;
+    $('line').textContent = `Shot down in wave ${m.wave || 1}. ${m.score >= m.best && m.score > 0 ? 'That\'s your best.' : `Your best is ${num(m.best)}.`}`;
+    $('btnPrimary').textContent = 'Fly again';
+  }
+}
+
+// ---------- buzzes ----------
+// Lengths in ms for phones with a vibration motor; `ticks` (gaps in ms) for iPhones, where a hidden switch gives a
+// small tap instead.
+const BUZZ = {
+  tap: { ms: 30, ticks: [0] },
+  double: { ms: [45, 50, 45], ticks: [0, 100] },
+  triple: { ms: [40, 70, 40, 70, 40], ticks: [0, 110, 110] },
+  long: { ms: 450, ticks: [0, 60, 60, 60, 60, 60] },
+};
+let quietUntil = 0;
+function tick() {
+  const label = document.createElement('label');
+  label.ariaHidden = 'true'; label.style.display = 'none';
+  const input = document.createElement('input');
+  input.type = 'checkbox'; input.setAttribute('switch', '');
+  label.appendChild(input); document.head.appendChild(label);
+  label.click(); document.head.removeChild(label);
+}
+function haptic(name) {
+  const now = performance.now();
+  const b = BUZZ[name] || BUZZ.tap;
+  // A burst of hits is one buzz, not a blur; the long one (shot down) always plays.
+  if (!cfg.haptics || (now < quietUntil && name !== 'long')) return;
+  quietUntil = now + 180;
+  if (navigator.vibrate) { navigator.vibrate(b.ms); return; }
+  let t = 0;
+  for (const gap of b.ticks) { t += gap; setTimeout(tick, t); }
+}
+
+// ---------- tilt ----------
+// Which way is up, in the phone's own axes (from beta and gamma), turned to match the screen. Works upright, sideways
+// and at any lean, and never reads the compass (alpha), so it can't drift. Same as Free Flight.
+const tilt = { roll: 0, pitch: 0, has: false };
+let level = null;
+function onOrient(e) {
+  if (e.beta == null || e.gamma == null) return;
+  const b = e.beta * D2R, g = e.gamma * D2R;
+  const ux = -Math.cos(b) * Math.sin(g), uy = Math.sin(b), uz = Math.cos(b) * Math.cos(g);
+  const ang = ((screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0) * D2R;
+  const sx = ux * Math.cos(ang) - uy * Math.sin(ang);
+  const sy = ux * Math.sin(ang) + uy * Math.cos(ang);
+  tilt.roll = Math.asin(clamp(-sx, -1, 1)) * R2D;
+  tilt.pitch = Math.atan2(uz, sy) * R2D;
+  tilt.has = true;
+  if (!level) setLevel();
+}
+function setLevel() { if (tilt.has) level = { roll: tilt.roll, pitch: tilt.pitch }; }
+
+const wrap = (d) => ((d + 540) % 360) - 180;
+const dead = (v, dz) => (Math.abs(v) < dz ? 0 : v - Math.sign(v) * dz);
+const out = { x: 0, y: 0 };
+function read() {
+  if (!tilt.has || !level) return false;
+  out.x = clamp(dead(wrap(tilt.roll - level.roll), 1.5) / cfg.sens, -1, 1);
+  out.y = clamp(-dead(wrap(tilt.pitch - level.pitch), 1.5) / cfg.sens, -1, 1) * (cfg.invert ? -1 : 1);
+  return true;
+}
+(function draw() {
+  if (read()) $('world').style.transform = `rotate(${(-out.x * 45).toFixed(1)}deg) translateY(${(out.y * 17).toFixed(1)}%)`;
+  requestAnimationFrame(draw);
+})();
+setInterval(() => { if (read()) send({ type: 'tilt', x: +out.x.toFixed(3), y: +out.y.toFixed(3) }); }, 16);
+
+// ---------- keeping the phone awake and the right way round ----------
+let wakeLock = null;
+async function keepAwake() {
+  try { if (!wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch {}
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) releaseHolds(); else if (motionOn) keepAwake(); });
+// A hard turn must not make the page rotate mid-fight. Android can hold the screen still while it is in full screen;
+// between fights it turns freely again. iPhones can't, and have their own rotation lock.
+function fullScreen() {
+  try { document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}); } catch {}
+}
+let heldStill = false;
+function holdScreen(on) {
+  if (on === heldStill) return;
+  heldStill = on;
+  try {
+    if (on) screen.orientation.lock(screen.orientation.type).catch(() => {});
+    else screen.orientation.unlock();
+  } catch {}
+}
+
+// ---------- buttons ----------
+// They react on touch, not on release, and stay held while the thumb slides about until it lifts.
+const holdOffs = [];
+function releaseHolds() { for (const off of holdOffs) off(); }
+function holdButton(el, name) {
+  let finger = null;
+  const off = (e) => {
+    if (finger === null || (e && e.pointerId !== finger)) return;
+    finger = null;
+    el.classList.remove('on');
+    act(name + '-off');
+  };
+  holdOffs.push(off);
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (finger !== null || mode !== 'flying') return;
+    finger = e.pointerId;
+    el.setPointerCapture(finger);
+    el.classList.add('on');
+    act(name + '-on');
+  });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, off);
+  // Said again while held, so a short drop in the Wi-Fi doesn't leave the thumb on a dead button.
+  setInterval(() => { if (finger !== null) act(name + '-on'); }, 300);
+}
+holdButton($('fire'), 'fire');
+holdButton($('boost'), 'boost');
+$('missile').addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  if (mode !== 'flying') return;
+  $('missile').classList.add('on');
+  act('missile');
+});
+for (const t of ['pointerup', 'pointercancel', 'pointerleave']) $('missile').addEventListener(t, () => $('missile').classList.remove('on'));
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+
+$('btnPrimary').onclick = () => {
+  // Thumbs are still hammering Fire when the jet goes down: don't let that skip the score.
+  if (mode === 'over' && performance.now() - changedAt < 700) return;
+  act('primary');
+};
+$('btnPause').onclick = () => act('pause');
+$('btnLevel').onclick = () => { setLevel(); haptic('tap'); };
+$('btnMenu').onclick = () => act('menu');
+$('btnLeave').onclick = () => { leave(); showJoin(); };
+$('btnJoin').onclick = () => join($('code').value);
+$('code').oninput = (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+$('code').onkeydown = (e) => { if (e.key === 'Enter') join(e.target.value); };
+
+$('btnMotion').onclick = async () => {
+  const say = (t) => { $('motionMsg').textContent = t; };
+  if (!window.isSecureContext) { say('Motion only works when the address starts with https://'); return; }
+  say('');
+  fullScreen();
+  try {
+    // iPhones ask the player, and only straight after a tap.
+    if (typeof window.DeviceOrientationEvent?.requestPermission === 'function' && (await DeviceOrientationEvent.requestPermission()) !== 'granted') {
+      say('Motion was not allowed. Close this tab, scan the code again and choose Allow.');
+      return;
+    }
+  } catch (err) {
+    say(`The phone wouldn't share its motion (${err.message}). Close this tab and scan the code again.`);
+    return;
+  }
+  window.addEventListener('deviceorientation', onOrient);
+  keepAwake();
+  for (let waited = 0; !tilt.has && waited < 2000; waited += 50) await new Promise((r) => setTimeout(r, 50));
+  if (!tilt.has) { say('No motion is coming from this device. It needs a phone with a gyroscope.'); return; }
+  motionOn = true;
+  setLevel();
+  showMotion();
+};
+
+// Scanned QR codes carry ?room=CODE; otherwise ask for the code.
+const fromUrl = (new URLSearchParams(location.search).get('room') || '').toUpperCase();
+applyState({ mode: 'menu', hp: 100, missiles: 6, rack: 6 });
+if (CODE_RE.test(fromUrl)) {
+  room = fromUrl;
+  showMotion();
+  connect();
+} else showJoin();
+</script>
+</body>
+</html>

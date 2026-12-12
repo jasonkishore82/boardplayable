@@ -59,6 +59,15 @@ export const GAMES: Game[] = [
     status: 'available',
   },
   {
+    id: 'dogfight',
+    name: 'Dogfight',
+    description: 'Fly a strike jet over the islands and shoot down wave after wave of drones and fighters.',
+    category: 'arcade',
+    players: { min: 1, max: 1 },
+    // Not part of the first release: playable on the dev server, hidden in production builds.
+    status: import.meta.env.DEV ? 'available' : 'coming-soon',
+  },
+  {
     id: 'warship',
     name: 'Warship',
     description: 'Hide your fleet, call your shots, sink theirs first.',

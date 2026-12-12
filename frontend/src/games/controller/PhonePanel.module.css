@@ -81,3 +81,31 @@
 .amber {
   background: #f5a524;
 }
+
+.compact {
+  flex-direction: row;
+  gap: 14px;
+  padding: 0;
+  background: none;
+  border: 0;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.compact .qr {
+  flex: none;
+  width: 124px;
+  height: 124px;
+}
+
+.compact .title {
+  font-size: 15px;
+}
+
+.compact p {
+  margin: 4px 0 0;
+}
+
+.compact b {
+  color: #fff;
+}

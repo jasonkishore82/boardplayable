@@ -1,0 +1,509 @@
+/* Dogfight fills the window over the app, with its own dark panels whatever the theme. */
+.app {
+  --df-text: #f4f8fc;
+  --df-dim: #b6c4d6;
+  --df-panel: rgb(10 22 40 / 0.72);
+  --df-line: rgb(255 255 255 / 0.18);
+  --df-accent: #e2483d; /* the jet's red */
+  position: fixed;
+  inset: 0;
+  z-index: 1100; /* above the app's tab dock (1000) */
+  overflow: hidden;
+  background: #b5e0f7;
+  color: var(--df-text);
+  font: 15px/1.4 var(--font-sans);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.stage,
+.overlay {
+  position: absolute;
+  inset: 0;
+}
+
+.stage {
+  touch-action: none;
+}
+
+.stage[data-flying] {
+  cursor: crosshair;
+}
+
+.overlay {
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* ---------- While flying ---------- */
+.score {
+  position: absolute;
+  top: 16px;
+  left: 18px;
+  display: grid;
+  pointer-events: none;
+  text-shadow: 0 1px 6px rgb(4 14 30 / 0.7);
+}
+
+.score b {
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.score span {
+  margin-top: 6px;
+  font-weight: 600;
+}
+
+.corner {
+  position: absolute;
+  top: 16px;
+  right: 18px;
+  display: flex;
+  gap: 8px;
+}
+
+.round {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: var(--df-panel);
+  border: 1px solid var(--df-line);
+  border-radius: 50%;
+  color: var(--df-text);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.round:hover {
+  border-color: var(--df-text);
+}
+
+.status {
+  position: absolute;
+  bottom: 18px;
+  left: 18px;
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--df-panel);
+  border-radius: 14px;
+  pointer-events: none;
+}
+
+.hull,
+.rack {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hull > span,
+.rack > span {
+  width: 58px;
+  color: var(--df-dim);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.hull > div {
+  width: 150px;
+  height: 10px;
+  background: rgb(255 255 255 / 0.14);
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.hull i {
+  display: block;
+  height: 100%;
+  background: #58d68d;
+  transition: width 160ms ease-out;
+}
+
+.hull[data-low] i {
+  background: #ff5a4a;
+}
+
+.hull b {
+  min-width: 28px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.rack i {
+  width: 8px;
+  height: 20px;
+  background: rgb(255 255 255 / 0.16);
+  border-radius: 4px 4px 1px 1px;
+}
+
+.rack i[data-loaded] {
+  background: linear-gradient(var(--df-accent) 32%, #e9edf2 32%);
+}
+
+.banner {
+  position: absolute;
+  top: 17%;
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+  text-shadow: 0 2px 12px rgb(4 14 30 / 0.75);
+  transform: translateX(-50%);
+  animation: banner 2.6s ease-out both;
+}
+
+.banner b {
+  font-size: clamp(30px, 5vw, 48px);
+  font-weight: 800;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.banner span {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+@keyframes banner {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 10px);
+  }
+  10%,
+  75% {
+    opacity: 1;
+    transform: translateX(-50%);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-50%);
+  }
+}
+
+.warning {
+  position: absolute;
+  bottom: 22%;
+  left: 50%;
+  padding: 8px 16px;
+  background: #8f1f18;
+  border-radius: 999px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.hurt {
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 120px 30px rgb(235 40 25 / 0.7);
+  pointer-events: none;
+  animation: fade 420ms ease-out both;
+}
+
+@keyframes fade {
+  to {
+    opacity: 0;
+  }
+}
+
+.pads {
+  position: absolute;
+  right: 18px;
+  bottom: 20px;
+  display: grid;
+  grid-template-columns: 76px 92px;
+  gap: 10px;
+  align-items: end;
+}
+
+.pad {
+  width: 76px;
+  height: 76px;
+  padding: 0;
+  background: var(--df-panel);
+  border: 2px solid rgb(255 255 255 / 0.4);
+  border-radius: 50%;
+  color: var(--df-text);
+  font: 700 14px var(--font-sans);
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+
+.pad[data-lock] {
+  border-color: #ff3b3b;
+  box-shadow: 0 0 0 3px rgb(255 59 59 / 0.4);
+}
+
+.pad:active {
+  filter: brightness(1.4);
+}
+
+.firePad {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  width: 92px;
+  height: 92px;
+  background: var(--df-accent);
+  font-size: 17px;
+}
+
+/* ---------- Menu, pause and result ---------- */
+.cover {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  padding: 16px;
+  background: rgb(6 18 36 / 0.38);
+  overflow: auto;
+}
+
+.menu {
+  padding: 76px 16px 24px max(16px, 6vw);
+  background: none;
+}
+
+.card {
+  display: grid;
+  gap: 12px;
+  width: min(372px, 100%);
+  margin: auto;
+  padding: 26px 24px;
+  background: rgb(10 22 40 / 0.88);
+  border-radius: 20px;
+  text-align: center;
+}
+
+.menu .card {
+  margin: auto 0;
+  text-align: left;
+}
+
+.card h1,
+.card h2 {
+  margin: 0;
+  color: inherit;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.card h1 {
+  font-size: 46px;
+}
+
+.card h2 {
+  font-size: 30px;
+}
+
+.note {
+  margin: 0;
+  color: var(--df-dim);
+}
+
+.total {
+  margin: 0;
+  font-size: 52px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 4px 0;
+}
+
+.facts dt {
+  color: var(--df-dim);
+}
+
+.facts dd {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.main,
+.ghost {
+  min-height: 48px;
+  padding: 12px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  color: #fff;
+  font: 700 16px var(--font-sans);
+  cursor: pointer;
+}
+
+.main {
+  background: #cf3a30;
+}
+
+.main:hover {
+  background: #b93028;
+}
+
+.ghost {
+  background: transparent;
+  border-color: var(--df-line);
+}
+
+.ghost:hover {
+  border-color: var(--df-text);
+}
+
+.app :is(button, a):focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
+.times {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.times button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 10px;
+  background: transparent;
+  border: 1px solid var(--df-line);
+  border-radius: 12px;
+  color: var(--df-text);
+  font: 600 14px var(--font-sans);
+  cursor: pointer;
+}
+
+.times button[aria-pressed='true'] {
+  background: rgb(255 255 255 / 0.12);
+  border-color: var(--df-text);
+}
+
+.times i {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+}
+
+.times i[data-time='day'] {
+  background: linear-gradient(#2f7fd0, #b5e0f7 62%, #1f8fbf 63%);
+}
+
+.times i[data-time='sunset'] {
+  background: linear-gradient(#28306e, #ff9a66 62%, #4b3a72 63%);
+}
+
+.keys {
+  display: grid;
+  gap: 7px;
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+
+.keys > div {
+  display: grid;
+  grid-template-columns: 136px 1fr;
+  align-items: center;
+  gap: 10px;
+}
+
+.keys dt {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.keys dd {
+  margin: 0;
+}
+
+.keys kbd {
+  padding: 2px 7px;
+  background: rgb(255 255 255 / 0.1);
+  border-radius: 5px;
+  font: 600 12px var(--font-sans);
+}
+
+.leave {
+  position: absolute;
+  top: 16px;
+  left: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 16px;
+  background: var(--df-panel);
+  border: 1px solid var(--df-line);
+  border-radius: 999px;
+  color: var(--df-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.leave:hover {
+  border-color: var(--df-text);
+}
+
+@media (max-width: 640px) {
+  .menu {
+    padding-left: 16px;
+  }
+
+  .menu .card {
+    margin: auto;
+  }
+
+  .score b {
+    font-size: 26px;
+  }
+
+  .hull > div {
+    width: 84px;
+  }
+
+  .status {
+    padding: 10px 12px;
+  }
+
+  .rack > span,
+  .hull > span {
+    width: 52px;
+    font-size: 12px;
+  }
+
+  .rack {
+    gap: 5px;
+  }
+}
+
+/* Phones held sideways: keep the menu card and its button on screen. */
+@media (max-height: 480px) {
+  .menu {
+    padding-top: 12px;
+    padding-left: 130px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .banner {
+    animation-name: fade;
+    animation-delay: 2.4s;
+    animation-duration: 0.2s;
+  }
+
+  .hurt {
+    box-shadow: inset 0 0 60px 8px rgb(235 40 25 / 0.45);
+  }
+}

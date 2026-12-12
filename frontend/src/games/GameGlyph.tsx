@@ -296,6 +296,19 @@ const glyphs: Record<string, Glyph> = {
 // the nets were part of Cricket until they became their own game: the same bat and ball
 glyphs['cricket-nets'] = glyphs.cricket
 
+glyphs.dogfight = (url, id) => (
+  <>
+    <defs>
+      {lin(id('hull'), '#eef2f7', '#9aa7b8')}
+      {lin(id('flame'), '#ffd76a', '#ff7a1a')}
+    </defs>
+    <path d="M18.5 40h3.6l-1.8 6zM25.9 40h3.6l-1.8 6z" fill={url('flame')} />
+    <path d="M24 3l3.4 11 1 7L43 32v4l-13.5-2.5L29 37l5 3.5V43H14v-2.5l5-3.5-.5-3.5L5 36v-4l14.6-11 1-7z" fill={url('hull')} />
+    <path d="M43 32v4l-5.4-1v-7zM5 32v4l5.4-1v-7zM23 24h2v15h-2z" fill="#e2483d" />
+    <path d="M24 11c1.7 2 2.2 4.6 2 8h-4c-.2-3.4.3-6 2-8z" fill="#e0a23a" />
+  </>
+)
+
 const fallback: Glyph = () => <rect x="8" y="8" width="32" height="32" rx="6" fill="#8b93a7" />
 
 export function GameGlyph({ id, size = 48 }: { id: string; size?: number }) {
