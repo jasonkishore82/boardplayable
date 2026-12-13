@@ -2,9 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { Wordmark } from '../components/Wordmark'
+import { WalletProvider } from '../features/bank/WalletProvider'
 import { useBackdrop } from '../lib/backdrop'
 import styles from './AppShell.module.css'
 import { TABS } from './tabs'
+import { WalletLink } from './WalletLink'
 
 export function AppShell() {
   const location = useLocation()
@@ -37,83 +39,86 @@ export function AppShell() {
   const inGame = section === 'games' && !!location.pathname.split('/')[2]
 
   return (
-    <div
-      className={styles.shell}
-      data-app-backdrop={picture ? '' : undefined}
-      data-rail={rail ? '' : undefined}
-      data-game={inGame ? '' : undefined}
-    >
-      {picture && (
-        // Keyed by the picture, so a newly chosen one fades in.
-        <div
-          key={picture}
-          className={styles.backdrop}
-          data-home={home ? '' : undefined}
-          data-aurora={backdrop.aurora ? '' : undefined}
-          style={backdrop.src ? { backgroundImage: `url("${backdrop.src}")` } : undefined}
-          aria-hidden="true"
-        >
-          {/* The aurora: soft bands of the logo's red and purple, each drifting on its own slow loop. */}
-          {backdrop.aurora && (
-            <div className={styles.aurora}>
-              <span />
-              <span />
-              <span />
-              <span />
-            </div>
-          )}
-        </div>
-      )}
-      <a href="#main" className="skip-link">
-        Skip to content
-      </a>
-
-      <header className={styles.topbar} data-clear={picture ? '' : undefined}>
-        {/* Sidebar only (hidden on phones): fold the sidebar down to icons, or open it out again. */}
-        <button
-          type="button"
-          className={styles.collapse}
-          onClick={toggleRail}
-          aria-label={rail ? 'Expand sidebar' : 'Collapse sidebar'}
-          aria-pressed={rail}
-          title={rail ? 'Expand sidebar' : 'Collapse sidebar'}
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </button>
-        <div className={styles.topbarInner}>
-          <NavLink to="/games" className={styles.brand} aria-label="Board Playable, games">
-            <Wordmark />
-          </NavLink>
-          {/* On wider screens this header is the left sidebar: logo, the menu down the side, theme at the bottom. */}
-          <nav aria-label="Main" className={styles.topnav}>
-            <p className={styles.navLabel}>Menu</p>
-            <TabLinks withIcons iconSize={20} />
-          </nav>
-          <div className={styles.topbarEnd}>
-            <ThemeToggle />
+    <WalletProvider>
+      <div
+        className={styles.shell}
+        data-app-backdrop={picture ? '' : undefined}
+        data-rail={rail ? '' : undefined}
+        data-game={inGame ? '' : undefined}
+      >
+        {picture && (
+          // Keyed by the picture, so a newly chosen one fades in.
+          <div
+            key={picture}
+            className={styles.backdrop}
+            data-home={home ? '' : undefined}
+            data-aurora={backdrop.aurora ? '' : undefined}
+            style={backdrop.src ? { backgroundImage: `url("${backdrop.src}")` } : undefined}
+            aria-hidden="true"
+          >
+            {/* The aurora: soft bands of the logo's red and purple, each drifting on its own slow loop. */}
+            {backdrop.aurora && (
+              <div className={styles.aurora}>
+                <span />
+                <span />
+                <span />
+                <span />
+              </div>
+            )}
           </div>
-        </div>
-      </header>
+        )}
+        <a href="#main" className="skip-link">
+          Skip to content
+        </a>
 
-      <main id="main" className={styles.main} tabIndex={-1}>
-        {/* The Games pages have a picture fixed to the window behind them, which a sliding parent would drag
-            along, so they only fade. The other tabs slide in as well. */}
-        <div
-          key={viewKey}
-          className={styles.view}
-          data-slide={section === 'games' ? undefined : ''}
-          style={{ '--dir': direction.current } as CSSProperties}
-        >
-          <Outlet />
-        </div>
-      </main>
+        <header className={styles.topbar} data-clear={picture ? '' : undefined}>
+          {/* Sidebar only (hidden on phones): fold the sidebar down to icons, or open it out again. */}
+          <button
+            type="button"
+            className={styles.collapse}
+            onClick={toggleRail}
+            aria-label={rail ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-pressed={rail}
+            title={rail ? 'Expand sidebar' : 'Collapse sidebar'}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+          <div className={styles.topbarInner}>
+            <NavLink to="/games" className={styles.brand} aria-label="Board Playable, games">
+              <Wordmark />
+            </NavLink>
+            {/* On wider screens this header is the left sidebar: logo, the menu down the side, theme at the bottom. */}
+            <nav aria-label="Main" className={styles.topnav}>
+              <p className={styles.navLabel}>Menu</p>
+              <TabLinks withIcons iconSize={20} />
+            </nav>
+            <div className={styles.topbarEnd}>
+              <WalletLink />
+              <ThemeToggle />
+            </div>
+          </div>
+        </header>
 
-      <nav aria-label="Main" className={styles.bottomnav}>
-        <TabLinks withIcons />
-      </nav>
-    </div>
+        <main id="main" className={styles.main} tabIndex={-1}>
+          {/* The Games pages have a picture fixed to the window behind them, which a sliding parent would drag
+              along, so they only fade. The other tabs slide in as well. */}
+          <div
+            key={viewKey}
+            className={styles.view}
+            data-slide={section === 'games' ? undefined : ''}
+            style={{ '--dir': direction.current } as CSSProperties}
+          >
+            <Outlet />
+          </div>
+        </main>
+
+        <nav aria-label="Main" className={styles.bottomnav}>
+          <TabLinks withIcons />
+        </nav>
+      </div>
+    </WalletProvider>
   )
 }
 

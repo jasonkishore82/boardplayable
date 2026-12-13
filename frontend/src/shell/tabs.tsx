@@ -36,6 +36,17 @@ export const TABS: Tab[] = [
     ),
   },
   {
+    to: '/bank',
+    label: 'Bank',
+    icon: (
+      <g {...stroke}>
+        <path d="M3.5 9.5 12 4.5l8.5 5" />
+        <path d="M6 10.5v6.5M10 10.5v6.5M14 10.5v6.5M18 10.5v6.5" />
+        <path d="M3.5 19.5h17" />
+      </g>
+    ),
+  },
+  {
     to: '/profile',
     label: 'Profile',
     icon: (

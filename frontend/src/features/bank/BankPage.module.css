@@ -1,0 +1,1127 @@
+/* Bank: its own menu down the side, as banking apps have, and one section at a time beside it. Same surfaces,
+   corners and type as the rest of the app. */
+.page {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+  max-width: 1120px;
+  padding: var(--space-3) 0 var(--space-7);
+}
+
+.side {
+  position: sticky;
+  top: var(--space-3);
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.sideTitle {
+  padding: 0 var(--space-3);
+  font-family: var(--font-brand);
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.sideList {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sideLink {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 10px var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    background-color var(--duration) var(--ease),
+    color var(--duration) var(--ease);
+}
+
+.sideLink:hover {
+  background: var(--overlay);
+  color: var(--text);
+}
+
+.sideLink[aria-current='page'] {
+  background: var(--overlay-strong);
+  color: var(--text);
+}
+
+.sideLink svg {
+  flex: none;
+}
+
+.chevron,
+.back {
+  display: none;
+}
+
+.sideNote {
+  padding: var(--space-3) var(--space-3) 0;
+  border-top: 1px solid var(--border);
+  color: var(--text-faint);
+  font-size: 13px;
+}
+
+.content {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.title {
+  font-family: var(--font-brand);
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.panel {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+/* Transfer, Security and Unlock are one task each, so a narrow card as on a bank's website */
+.panel[data-narrow] {
+  max-width: 520px;
+}
+
+.panelHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.panelTitle {
+  font-size: 16px;
+}
+
+.more {
+  color: var(--accent-bright);
+  font-size: 14px;
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+
+/* Overview: the total and the three things people come to do, as at the top of a banking app's home screen. */
+.hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-5);
+  padding: var(--space-6) var(--space-5);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.heroSum {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.heroLabel {
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.heroNote {
+  color: var(--text-faint);
+  font-size: 13px;
+}
+
+.heroTotal {
+  font-family: var(--font-brand);
+  font-size: 44px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.heroActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-5);
+}
+
+.heroAction {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.heroIcon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  background: var(--overlay-strong);
+  border-radius: 50%;
+  transition: background-color var(--duration) var(--ease);
+}
+
+.heroAction:hover .heroIcon {
+  background: var(--text);
+  color: var(--bg);
+}
+
+/* Desktop overview: the latest moves beside the savings and security at a glance, as a bank's web dashboard. */
+.overviewGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.aside {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.facts {
+  margin: 0;
+}
+
+.facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  font-size: 14px;
+}
+
+.facts > div + div {
+  border-top: 1px solid var(--border);
+}
+
+.facts dt {
+  color: var(--text-muted);
+}
+
+.facts dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Accounts as cards, as banking apps show them: what each holds and what it is for. */
+.accountsBlock {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.accounts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.account {
+  display: grid;
+  gap: var(--space-1);
+  height: 100%;
+  padding: var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  text-decoration: none;
+  transition: border-color var(--duration) var(--ease);
+}
+
+.account:hover {
+  border-color: var(--border-strong);
+}
+
+.accountHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  font-weight: 600;
+}
+
+.accountIcon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  background: var(--overlay-strong);
+  border-radius: 50%;
+}
+
+.accountAmount {
+  font-family: var(--font-brand);
+  font-size: 22px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+/* Transfer: laid out as a banking app's payment screen. The two accounts as cards with a swap between them,
+   then a large amount in the middle and one wide button. */
+.transfer {
+  display: grid;
+  gap: var(--space-5);
+  max-width: 440px;
+}
+
+.legs {
+  position: relative;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.leg {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.legSide {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.legName {
+  font-weight: 600;
+}
+
+.legAmount {
+  color: var(--text-muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.swap {
+  position: absolute;
+  top: 50%;
+  right: var(--space-6);
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  translate: 0 -50%;
+  background: var(--surface-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  color: var(--text);
+  cursor: pointer;
+  transition: background-color var(--duration) var(--ease);
+}
+
+.swap:hover {
+  background: var(--overlay-strong);
+}
+
+.swap:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.amount {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  text-align: center;
+}
+
+.amountLabel {
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.amountRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  padding-bottom: var(--space-1);
+  border-bottom: 2px solid var(--border-strong);
+}
+
+.amountRow:focus-within {
+  border-bottom-color: var(--focus);
+}
+
+.amountRow:has([aria-invalid='true']) {
+  border-bottom-color: var(--danger);
+}
+
+.amountInput {
+  min-width: 1ch;
+  max-width: 100%;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--text);
+  font-family: var(--font-brand);
+  font-size: 44px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  text-align: right;
+  field-sizing: content;
+}
+
+.amountInput:focus {
+  outline: none;
+}
+
+.amountInput::placeholder {
+  color: var(--text-faint);
+}
+
+.amountUnit {
+  color: var(--text-muted);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+/* After a move: what went where and what each account holds now, as a bank's confirmation screen. */
+.receipt {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  max-width: 440px;
+  padding: var(--space-4) 0;
+  text-align: center;
+}
+
+.receiptMark {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: var(--space-2);
+  background: var(--text);
+  border-radius: 50%;
+  color: var(--bg);
+}
+
+.receiptAmount {
+  font-family: var(--font-brand);
+  font-size: 34px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+
+.receiptRows {
+  width: 100%;
+  margin: var(--space-3) 0 0;
+  text-align: left;
+}
+
+.receiptRows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--border);
+}
+
+.receiptRows dt {
+  color: var(--text-muted);
+}
+
+.receiptRows dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.receiptActions {
+  display: grid;
+  gap: var(--space-2);
+  width: 100%;
+  margin-top: var(--space-3);
+}
+
+.receiptDone {
+  padding: var(--space-2);
+  color: var(--text-muted);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.receiptDone:hover {
+  color: var(--text);
+}
+
+.note {
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.error {
+  color: var(--danger);
+  font-size: 13px;
+}
+
+/* The four moves, as one row of toggles. */
+.kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  background: var(--overlay);
+  border-radius: var(--radius);
+}
+
+.kind {
+  height: 36px;
+  padding: 0 var(--space-4);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color var(--duration) var(--ease),
+    color var(--duration) var(--ease);
+}
+
+.kind:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.kind:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.kind[aria-pressed='true'] {
+  background: var(--overlay-strong);
+  color: var(--text);
+}
+
+.quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.quick {
+  justify-content: center;
+}
+
+.chip {
+  height: 36px;
+  padding: 0 var(--space-4);
+  background: var(--overlay);
+  border: 0;
+  border-radius: 18px;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color var(--duration) var(--ease);
+}
+
+.chip:hover:not(:disabled) {
+  background: var(--overlay-strong);
+}
+
+.chip:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.chip[aria-pressed='true'] {
+  background: var(--text);
+  color: var(--bg);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Activity: filter chips, a summary of the period, then the moves under a heading for each day, as a bank's
+   statement screen lists them. */
+.activity,
+.security {
+  display: grid;
+  gap: var(--space-4);
+  width: 100%;
+  justify-items: start;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  width: 100%;
+}
+
+.dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.date {
+  display: grid;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.date input {
+  height: 40px;
+  padding: 0 var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--text-faint);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: 14px;
+}
+
+.date input:focus-visible {
+  outline: none;
+  border-color: var(--focus);
+  box-shadow: 0 0 0 1px var(--focus);
+}
+
+.summary {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  width: 100%;
+  margin: 0;
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.summary > div {
+  padding: var(--space-3) var(--space-4);
+}
+
+.summary > div + div {
+  border-left: 1px solid var(--border);
+}
+
+.summary dt {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.summary dd {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.days {
+  display: grid;
+  gap: var(--space-5);
+  width: 100%;
+}
+
+.day {
+  margin-bottom: var(--space-1);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.moves {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.move {
+  position: relative;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-3) 0;
+}
+
+/* the line between moves starts after the icon, as in a phone's lists */
+.move + .move::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 52px;
+  border-top: 1px solid var(--border);
+}
+
+.moveIcon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  background: var(--overlay-strong);
+  border-radius: 50%;
+  color: var(--text);
+}
+
+.moveWhat,
+.moveEnd {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.moveEnd {
+  justify-items: end;
+}
+
+.moveTitle {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.moveDetail,
+.moveTime {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.moveAmount {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.moveAmount[data-sign='in'] {
+  color: var(--accent-bright);
+}
+
+/* Security: a card saying whether the PIN is on, then each thing to do with it as a row, as in a banking app's
+   settings. */
+.shield,
+.unlock {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  text-align: center;
+}
+
+.shield {
+  padding: var(--space-5) var(--space-4);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.unlock {
+  max-width: 440px;
+  padding: var(--space-4) 0;
+}
+
+.shieldIcon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: var(--space-1);
+  background: var(--overlay-strong);
+  border-radius: 50%;
+  color: var(--text-muted);
+}
+
+.shieldIcon[data-on] {
+  background: var(--text);
+  color: var(--bg);
+}
+
+.shieldTitle {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.done {
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  background: var(--overlay);
+  border-radius: var(--radius);
+  font-size: 14px;
+}
+
+.rows {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows li + li {
+  border-top: 1px solid var(--border);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3) var(--space-2);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--duration) var(--ease);
+}
+
+.row:hover:not(:disabled) {
+  background: var(--overlay);
+}
+
+.row:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+
+.row:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.rowIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  background: var(--overlay-strong);
+  border-radius: 50%;
+}
+
+.row[data-danger] .rowIcon,
+.row[data-danger] .rowTitle {
+  color: var(--danger);
+}
+
+.row[data-danger] .rowIcon {
+  background: var(--danger-soft);
+}
+
+.rowText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rowTitle {
+  font-weight: 600;
+}
+
+.rowChevron {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-faint);
+}
+
+/* PIN entry: four boxes, each filling with a dot. The real input lies over them with its own text hidden. */
+.pinSteps {
+  display: grid;
+  gap: var(--space-5);
+  width: 100%;
+  max-width: 440px;
+  justify-self: center;
+}
+
+.pinStepsHead {
+  display: grid;
+  gap: 2px;
+  text-align: center;
+}
+
+.pinStepsActions {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: center;
+}
+
+.pin {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+}
+
+.pinLabel {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.pinBoxes {
+  position: relative;
+  display: flex;
+  gap: var(--space-3);
+}
+
+.pinInput {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  background: none;
+  border: 0;
+  color: transparent;
+  z-index: 1;
+  caret-color: transparent;
+  /* 16px or more stops phones zooming in on the field */
+  font-size: 16px;
+  cursor: text;
+}
+
+.pinInput:focus {
+  outline: none;
+}
+
+.pinBox {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 60px;
+  background: var(--surface-sunken);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  transition: border-color var(--duration) var(--ease);
+}
+
+.pinBox[data-filled]::after {
+  content: '';
+  width: 12px;
+  height: 12px;
+  background: var(--text);
+  border-radius: 50%;
+}
+
+.pinInput:focus-visible ~ .pinBox[data-next] {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 1px var(--focus);
+}
+
+.pinInput[aria-invalid='true'] ~ .pinBox {
+  border-color: var(--danger);
+}
+
+/* With the app's own menu beside it, the side column only fits on wide screens. */
+@media (max-width: 1099px) {
+  .overviewGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Phones: laid out like a banking app. The Overview is the home screen, with the menu as a list of rows under
+   it; every other section is its own screen with a way back. */
+@media (max-width: 719px) {
+  .page {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+    padding: 0;
+  }
+
+  .page:not([data-section='overview']) .side {
+    display: none;
+  }
+
+  .page[data-section='overview'] .side {
+    position: static;
+    order: 2;
+    gap: 0;
+    padding: var(--space-2) var(--space-4);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+
+  .sideTitle,
+  .sideNote,
+  .sideList li:first-child {
+    display: none;
+  }
+
+  .sideList {
+    gap: 0;
+  }
+
+  .sideList li + li + li {
+    border-top: 1px solid var(--border);
+  }
+
+  .sideLink {
+    margin: 0 calc(-1 * var(--space-2));
+    padding: 14px var(--space-2);
+    color: var(--text);
+  }
+
+  .chevron {
+    display: block;
+    margin-left: auto;
+    color: var(--text-faint);
+  }
+
+  .back {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    justify-self: start;
+    margin-left: calc(-1 * var(--space-1));
+    color: var(--text-muted);
+    font-size: 15px;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .title {
+    font-size: 28px;
+  }
+
+  .page[data-section='overview'] .title {
+    display: none;
+  }
+
+  .hero {
+    flex-direction: column;
+    align-items: center;
+    padding: var(--space-6) var(--space-4) var(--space-5);
+    text-align: center;
+  }
+
+  .heroTotal {
+    font-size: 38px;
+  }
+
+  .heroSum {
+    justify-items: center;
+  }
+
+  .panel[data-narrow] {
+    max-width: none;
+  }
+
+  .heroActions {
+    justify-content: space-around;
+    width: 100%;
+    gap: var(--space-3);
+  }
+
+  .heroIcon {
+    width: 52px;
+    height: 52px;
+  }
+
+  /* accounts swipe sideways, each card most of the screen wide with the next one showing at the edge */
+  .accounts {
+    grid-template-columns: none;
+    grid-auto-columns: 72%;
+    grid-auto-flow: column;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-padding: 0 var(--space-4);
+    margin: 0 calc(-1 * var(--space-4));
+    padding: 0 var(--space-4);
+    scrollbar-width: none;
+  }
+
+  .accounts li {
+    scroll-snap-align: start;
+  }
+
+  .panel {
+    padding: var(--space-4);
+  }
+
+  /* filters scroll sideways instead of wrapping onto several lines */
+  .filters {
+    display: grid;
+  }
+
+  .chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .kinds {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    max-width: 100%;
+    scrollbar-width: none;
+  }
+
+  .kind {
+    flex: 1 0 auto;
+  }
+
+  .transfer,
+  .receipt {
+    max-width: none;
+  }
+
+  .quick > .chip {
+    flex: 1;
+    padding: 0;
+  }
+
+  .amountInput {
+    font-size: 40px;
+  }
+}

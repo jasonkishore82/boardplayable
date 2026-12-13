@@ -12,6 +12,7 @@ hash, so they can sign in with the same password. Rows that already exist in Sup
 """
 
 import argparse
+import json
 import sqlite3
 import sys
 from pathlib import Path
@@ -21,13 +22,14 @@ import httpx
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-TABLES = ["profiles", "friendships", "game_invites", "game_stats", "messages"]
+TABLES = ["profiles", "friendships", "game_invites", "game_stats", "messages", "bpt_accounts"]
 CONFLICT = {
     "profiles": "id",
     "friendships": "id",
     "game_invites": "id",
     "game_stats": "user_id,game_id",
     "messages": "id",
+    "bpt_accounts": "user_id",
 }
 # The local test bot is not a real person, so it and anything that mentions it stays behind.
 BOT_ID = "00000000-0000-4000-8000-000000000b07"
@@ -59,6 +61,9 @@ def build_plan(db_path: str) -> dict[str, list[dict[str, Any]]]:
         plan: dict[str, list[dict[str, Any]]] = {"users": users}
         for table in TABLES:
             plan[table] = rows(conn, table)
+        # history is JSON text in SQLite and jsonb in Supabase
+        for row in plan["bpt_accounts"]:
+            row["history"] = json.loads(row["history"])
         return plan
     finally:
         conn.close()

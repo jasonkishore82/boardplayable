@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthProvider'
 import { RedirectIfAuthed, RequireAuth } from './auth/RequireAuth'
 import { AssetsBuildPage } from './features/assets/AssetsBuildPage'
+import { BankPage } from './features/bank/BankPage'
 import { FriendsPage } from './features/friends/FriendsPage'
 import { GameRoute } from './features/games/GameRoute'
 import { GamesPage } from './features/games/GamesPage'
@@ -31,6 +32,7 @@ export function App() {
             <Route path="/games" element={<GamesPage />} />
             <Route path="/games/:gameId" element={<GameRoute />} />
             <Route path="/friends/:friendId?" element={<FriendsPage />} />
+            <Route path="/bank/:section?" element={<BankPage />} />
             <Route path="/profile" element={<MyProfilePage />} />
             <Route path="/settings" element={<ProfilePage />} />
             <Route path="/assets_build" element={<AssetsBuildPage />} />

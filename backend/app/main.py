@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .config import get_settings
 from .local.admin import ensure_admin
 from .local.db import migrate, session
-from .routes import bots, health, local, me, otp, rooms, social_local
+from .routes import bots, bpt, health, local, me, otp, rooms, social_local
 
 
 LAN_ORIGINS = (
@@ -42,6 +42,7 @@ def create_app() -> FastAPI:
     app.include_router(me.router)
     app.include_router(otp.router)
     app.include_router(bots.router)
+    app.include_router(bpt.router)
     if settings.local_mode:
         app.include_router(local.router)
         app.include_router(social_local.router)

@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     # Where the Maia chess bot's weights live. Empty means backend/maia2_models/.
     maia_model_dir: str = ""
 
+    # BPT a new player finds in their bank.
+    bpt_bank_start: int = 10000
+
     # Comma-separated list of front-end origins allowed to call the API.
     cors_origins: str = ""
 
