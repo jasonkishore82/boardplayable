@@ -6,6 +6,7 @@ import { CATEGORIES, GAMES, formatPlayers, getGame, type CategoryId, type Game }
 import { GameGlyph } from '../../games/GameGlyph'
 import { useGameHistory, type PlayedGame } from '../../lib/gameHistory'
 import { social } from '../../lib/social'
+import { WalletLink } from '../../shell/WalletLink'
 import { useFriendLists } from '../friends/useFriendLists'
 import { coverShot, coverStyle } from './covers'
 import styles from './GamesPage.module.css'
@@ -68,6 +69,7 @@ export function GamesPage() {
             />
           </label>
           <Chips category={category} onChoose={setCategory} />
+          <WalletLink className={styles.wallet} />
         </div>
 
         {selected ? (

@@ -32,6 +32,35 @@
   gap: var(--space-3) var(--space-4);
 }
 
+/* The wallet's BPT at the end of the row, so the money to play with is in view where games are chosen. */
+.wallet {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 40px;
+  margin-left: auto;
+  padding: 0 var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: border-color var(--duration) var(--ease);
+}
+
+.wallet:hover {
+  border-color: var(--border-strong);
+}
+
+.wallet svg {
+  flex: none;
+  color: var(--text-muted);
+}
+
 .search {
   display: flex;
   flex: 1 1 240px;
@@ -567,6 +596,11 @@
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
+  }
+
+  /* the app's top bar shows the wallet on phones */
+  .wallet {
+    display: none;
   }
 
   /* the picture on top, the words under it */
