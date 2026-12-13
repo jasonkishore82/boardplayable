@@ -61,9 +61,10 @@ def build_plan(db_path: str) -> dict[str, list[dict[str, Any]]]:
         plan: dict[str, list[dict[str, Any]]] = {"users": users}
         for table in TABLES:
             plan[table] = rows(conn, table)
-        # history is JSON text in SQLite and jsonb in Supabase
+        # these are JSON text in SQLite and jsonb in Supabase
         for row in plan["bpt_accounts"]:
             row["history"] = json.loads(row["history"])
+            row["friend_loans"] = json.loads(row["friend_loans"])
         return plan
     finally:
         conn.close()

@@ -32,7 +32,18 @@ def balances(res):
 def test_a_new_player_starts_with_the_bank_full_and_the_wallet_empty(client):
     me = guest(client)
     body = client.get("/v1/bpt", headers=me).json()
-    assert body == {"bank": 10000, "wallet": 0, "savings": 0, "has_pin": False, "open": True, "interest_percent": 0.5}
+    assert body == {
+        "bank": 10000,
+        "wallet": 0,
+        "savings": 0,
+        "has_pin": False,
+        "open": True,
+        "interest_percent": 0.5,
+        "loan": 0,
+        "loan_limit": 5000,
+        "loan_interest_percent": 1.0,
+        "friend_loans": [],
+    }
 
 
 def test_the_bank_page_moves_bpt_between_bank_savings_and_wallet(client):
@@ -93,9 +104,9 @@ def bank(tmp_path):
     path = str(tmp_path / "bank.db")
     migrate(path)
     with session(path) as conn:
-        conn.execute("insert into users (id, email, created_at) values ('p', 'p@x', 'now')")
+        conn.execute("insert into users (id, email, created_at) values ('p', 'p@x', 'now'), ('q', 'q@x', 'now')")
     clock = {"now": 1_000_000}
-    return Bpt(SqliteBptStore(path), 10000, clock=lambda: clock["now"]), clock
+    return Bpt(SqliteBptStore(path), 10000, 5000, clock=lambda: clock["now"]), clock
 
 
 def run(coro):
@@ -159,3 +170,95 @@ def test_moves_can_be_read_for_a_stretch_of_time(bank):
     start = 1_000_000 + DAY
     assert [m["at"] for m in run(bpt.moves("p", None, start, start + DAY))] == [start]
     assert len(run(bpt.moves("p", "wallet", start, None))) == 2
+
+
+def test_the_bank_lends_up_to_its_limit_and_is_repaid_from_the_bank(client):
+    me = guest(client)
+    body = client.post("/v1/bpt/loan/borrow", json={"amount": 4000}, headers=me).json()
+    assert (body["bank"], body["loan"]) == (14000, 4000)
+    res = client.post("/v1/bpt/loan/borrow", json={"amount": 1001}, headers=me)
+    assert res.json()["detail"] == "The bank lends up to 5,000 BPT in all. You can borrow 1,000 more."
+    assert client.post("/v1/bpt/loan/repay", json={"amount": 4001}, headers=me).json()["detail"] == "You owe the bank 4,000 BPT."
+    body = client.post("/v1/bpt/loan/repay", json={"amount": 4000}, headers=me).json()
+    assert (body["bank"], body["loan"]) == (10000, 0)
+    kinds = [m["kind"] for m in client.get("/v1/bpt/moves?place=loan", headers=me).json()["moves"]]
+    assert kinds == ["repay", "borrow"]
+
+
+def test_a_bank_loan_grows_by_a_rounded_up_percent_each_whole_day(bank):
+    bpt, clock = bank
+    run(bpt.borrow("p", 150))
+    clock["now"] += DAY - 1
+    assert run(bpt.balance("p"))["loan"] == 150
+    clock["now"] += 1 + DAY
+    # 150 -> 152 (1.5 rounded up) -> 154 (1.52 rounded up)
+    assert run(bpt.balance("p"))["loan"] == 154
+    assert run(bpt.moves("p", "loan", None, None))[0] == {"at": 1_000_000 + 2 * DAY, "kind": "loan_interest", "amount": 4}
+
+
+def befriend(client):
+    a, b = client.post("/v1/local/guest").json(), client.post("/v1/local/guest").json()
+    ha, hb = ({"Authorization": f"Bearer {p['access_token']}"} for p in (a, b))
+    client.post("/v1/local/friends/request", json={"username": b["user"]["username"]}, headers=ha)
+    request = client.get("/v1/local/friends", headers=hb).json()["incoming"][0]
+    client.post(f"/v1/local/friends/{request['friendship_id']}/respond", json={"accept": True}, headers=hb)
+    return (a["user"], ha), (b["user"], hb)
+
+
+def test_a_friend_lends_only_once_they_agree_and_is_repaid_into_their_bank(client):
+    (a, ha), (b, hb) = befriend(client)
+    body = client.post("/v1/bpt/friend-loans", json={"friend_id": b["id"], "amount": 3000}, headers=ha).json()
+    assert body["bank"] == 10000
+    asked = body["friend_loans"][0]
+    assert (asked["status"], asked["role"], asked["name"]) == ("asked", "borrower", b["username"])
+    again = client.post("/v1/bpt/friend-loans", json={"friend_id": b["id"], "amount": 10}, headers=ha)
+    assert again.status_code == 400
+
+    # The borrower cannot agree to their own request.
+    assert client.post(f"/v1/bpt/friend-loans/{asked['id']}/answer", json={"lend": True}, headers=ha).status_code == 400
+
+    body = client.post(f"/v1/bpt/friend-loans/{asked['id']}/answer", json={"lend": True}, headers=hb).json()
+    assert body["bank"] == 7000
+    assert (body["friend_loans"][0]["status"], body["friend_loans"][0]["owed"]) == ("open", 3000)
+    assert client.get("/v1/bpt", headers=ha).json()["bank"] == 13000
+
+    repay = f"/v1/bpt/friend-loans/{asked['id']}/repay"
+    assert client.post(repay, json={"amount": 3001}, headers=ha).status_code == 400
+    assert client.post(repay, json={"amount": 1000}, headers=ha).json()["friend_loans"][0]["owed"] == 2000
+    body = client.post(repay, json={"amount": 2000}, headers=ha).json()
+    assert (body["bank"], body["friend_loans"][0]["status"]) == (10000, "repaid")
+    lender = client.get("/v1/bpt", headers=hb).json()
+    assert (lender["bank"], lender["friend_loans"][0]["status"]) == (10000, "repaid")
+    kinds = [m["kind"] for m in client.get("/v1/bpt/moves?place=loan", headers=hb).json()["moves"]]
+    assert kinds == ["friend_repaid", "friend_repaid", "friend_lend"]
+
+
+def test_a_friend_loan_can_be_declined_or_cancelled_and_needs_a_friend(client):
+    (a, ha), (b, hb) = befriend(client)
+    stranger = guest(client)
+    res = client.post("/v1/bpt/friend-loans", json={"friend_id": a["id"], "amount": 10}, headers=stranger)
+    assert res.json()["detail"] == "You can only ask your friends for a loan."
+
+    first = client.post("/v1/bpt/friend-loans", json={"friend_id": b["id"], "amount": 10}, headers=ha).json()["friend_loans"][0]
+    body = client.post(f"/v1/bpt/friend-loans/{first['id']}/answer", json={"lend": False}, headers=hb).json()
+    assert body["friend_loans"][0]["status"] == "declined"
+
+    second = client.post("/v1/bpt/friend-loans", json={"friend_id": b["id"], "amount": 10}, headers=ha).json()["friend_loans"][0]
+    assert client.post(f"/v1/bpt/friend-loans/{second['id']}/cancel", headers=hb).status_code == 400
+    body = client.post(f"/v1/bpt/friend-loans/{second['id']}/cancel", headers=ha).json()
+    assert body["friend_loans"][0]["status"] == "cancelled"
+    lend = client.post(f"/v1/bpt/friend-loans/{second['id']}/answer", json={"lend": True}, headers=hb)
+    assert lend.json()["detail"] == "This loan has already been answered."
+
+
+def test_a_joint_write_lands_whole_or_not_at_all(bank):
+    bpt, _ = bank
+    store = bpt.store
+    p, q = run(store.load("p", 10000)), run(store.load("q", 10000))
+    stale_q = run(store.load("q", 10000))
+    q.bank = 1
+    assert run(store.save("q", q)) is True
+    p.bank = 0
+    stale_q.bank = 20000
+    assert run(store.save_many([("p", p), ("q", stale_q)])) is False
+    assert (run(store.load("p", 10000)).bank, run(store.load("q", 10000)).bank) == (10000, 1)

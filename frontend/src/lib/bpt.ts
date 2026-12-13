@@ -11,9 +11,46 @@ export type Balances = {
   /** False while a PIN is set and has not been given. The balances can still be read. */
   open: boolean
   interest_percent: number
+  /** Owed to the Bank of Board Playable. */
+  loan: number
+  /** The most a player can owe the bank at once. */
+  loan_limit: number
+  loan_interest_percent: number
+  /** Newest first. Empty while the bank is locked. */
+  friend_loans: FriendLoan[]
 }
 
-export type MoveKind = 'withdraw' | 'deposit' | 'save' | 'unsave' | 'interest' | 'take' | 'give'
+/** A loan between two friends, as one of them sees it. */
+export type FriendLoan = {
+  id: string
+  /** The friend's user id and username. */
+  friend: string
+  name: string
+  /** This player's side of the loan. */
+  role: 'borrower' | 'lender'
+  status: 'asked' | 'open' | 'repaid' | 'declined' | 'cancelled'
+  /** BPT asked for, and lent once agreed. */
+  amount: number
+  owed: number
+  /** ms since 1970, when it was asked for */
+  at: number
+}
+
+export type MoveKind =
+  | 'withdraw'
+  | 'deposit'
+  | 'save'
+  | 'unsave'
+  | 'interest'
+  | 'take'
+  | 'give'
+  | 'borrow'
+  | 'repay'
+  | 'loan_interest'
+  | 'friend_borrow'
+  | 'friend_repay'
+  | 'friend_lend'
+  | 'friend_repaid'
 
 export type Move = {
   /** ms since 1970 */
@@ -22,6 +59,8 @@ export type Move = {
   amount: number
   /** The game's id, for take and give. */
   game?: string
+  /** The friend's username, for friend loans. */
+  friend?: string
 }
 
 export type Transfer = 'withdraw' | 'deposit' | 'save' | 'unsave'
@@ -42,9 +81,17 @@ export const MOVE_LABELS: Record<MoveKind, string> = {
   interest: 'Interest paid into savings',
   take: 'Taken by a game',
   give: 'Paid in by a game',
+  borrow: 'Borrowed from the bank',
+  repay: 'Repaid to the bank',
+  loan_interest: 'Added to what you owe the bank',
+  friend_borrow: 'Borrowed from a friend',
+  friend_repay: 'Repaid to a friend',
+  friend_lend: 'Lent to a friend',
+  friend_repaid: 'Repaid by a friend',
 }
 
-/** Where each kind of move takes BPT from and puts it, with null for a game. Matches KIND_PLACES in bpt.py. */
+/** Where each kind of move takes BPT from and puts it, with null for outside the player's accounts: a game, the
+ *  bank's loan or a friend. Matches KIND_PLACES in bpt.py. */
 const KIND_PLACES: Record<MoveKind, [Place | null, Place | null]> = {
   withdraw: ['bank', 'wallet'],
   deposit: ['wallet', 'bank'],
@@ -53,6 +100,13 @@ const KIND_PLACES: Record<MoveKind, [Place | null, Place | null]> = {
   interest: [null, 'savings'],
   take: ['wallet', null],
   give: [null, 'wallet'],
+  borrow: [null, 'bank'],
+  repay: ['bank', null],
+  loan_interest: [null, null],
+  friend_borrow: [null, 'bank'],
+  friend_repay: ['bank', null],
+  friend_lend: ['bank', null],
+  friend_repaid: [null, 'bank'],
 }
 
 /** What a move does to one place: 1 in, -1 out, 0 for moves that leave it alone. */
@@ -72,7 +126,7 @@ export const bpt = {
   balances: () => api<Balances>('/v1/bpt'),
   /** Moves for one place, or all when null, from `start` up to but not including `end` (ms). Only the wallet's can be
    *  read while the bank is locked. */
-  moves: (place: Place | null, start: number | null, end: number | null) => {
+  moves: (place: Place | 'loan' | null, start: number | null, end: number | null) => {
     const query = new URLSearchParams()
     if (place) query.set('place', place)
     if (start !== null) query.set('start', String(start))
@@ -84,4 +138,10 @@ export const bpt = {
   lock: () => post<Balances>('/v1/bpt/pin/lock'),
   setPin: (pin: string, current?: string) => post<Balances>('/v1/bpt/pin/set', { pin, current }),
   removePin: (current: string) => post<Balances>('/v1/bpt/pin/remove', { current }),
+  borrow: (amount: number) => post<Balances>('/v1/bpt/loan/borrow', { amount }),
+  repay: (amount: number) => post<Balances>('/v1/bpt/loan/repay', { amount }),
+  askFriend: (friendId: string, amount: number) => post<Balances>('/v1/bpt/friend-loans', { friend_id: friendId, amount }),
+  answerFriend: (id: string, lend: boolean) => post<Balances>(`/v1/bpt/friend-loans/${id}/answer`, { lend }),
+  cancelFriend: (id: string) => post<Balances>(`/v1/bpt/friend-loans/${id}/cancel`),
+  repayFriend: (id: string, amount: number) => post<Balances>(`/v1/bpt/friend-loans/${id}/repay`, { amount }),
 }

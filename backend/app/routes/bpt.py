@@ -1,4 +1,4 @@
-"""The bank page: balances, moves between bank, savings and wallet, the PIN and the activity list."""
+"""The bank page: balances, moves between bank, savings and wallet, loans, the PIN and the activity list."""
 
 from collections.abc import Awaitable
 from typing import Any, Literal
@@ -25,6 +25,15 @@ class AmountBody(BaseModel):
     amount: Any = None
 
 
+class FriendLoanBody(BaseModel):
+    friend_id: Any = None
+    amount: Any = None
+
+
+class AnswerBody(BaseModel):
+    lend: bool
+
+
 class PinBody(BaseModel):
     pin: Any = None
     current: Any = None
@@ -49,7 +58,7 @@ async def balance(user: User = Depends(current_user), bpt: Bpt = Depends(get_bpt
 
 @router.get("/moves")
 async def moves(
-    place: Literal["bank", "savings", "wallet"] | None = None,
+    place: Literal["bank", "savings", "wallet", "loan"] | None = None,
     start: int | None = None,
     end: int | None = None,
     user: User = Depends(current_user),
@@ -58,6 +67,40 @@ async def moves(
     """Moves, newest first, for one place or all of them, between `start` and `end` (ms, end not included). The
     wallet's moves need no PIN, as the wallet is on show anyway."""
     return {"moves": await answer(bpt.moves(user.id, place, start, end))}
+
+
+@router.post("/loan/borrow")
+async def borrow(body: AmountBody, user: User = Depends(current_user), bpt: Bpt = Depends(get_bpt)) -> dict[str, Any]:
+    return await answer(bpt.borrow(user.id, body.amount))
+
+
+@router.post("/loan/repay")
+async def repay(body: AmountBody, user: User = Depends(current_user), bpt: Bpt = Depends(get_bpt)) -> dict[str, Any]:
+    return await answer(bpt.repay(user.id, body.amount))
+
+
+@router.post("/friend-loans")
+async def ask_friend(body: FriendLoanBody, user: User = Depends(current_user), bpt: Bpt = Depends(get_bpt)) -> dict[str, Any]:
+    return await answer(bpt.ask_friend(user.id, body.friend_id, body.amount))
+
+
+@router.post("/friend-loans/{loan_id}/answer")
+async def answer_friend(
+    loan_id: str, body: AnswerBody, user: User = Depends(current_user), bpt: Bpt = Depends(get_bpt)
+) -> dict[str, Any]:
+    return await answer(bpt.answer_friend(user.id, loan_id, body.lend))
+
+
+@router.post("/friend-loans/{loan_id}/cancel")
+async def cancel_friend(loan_id: str, user: User = Depends(current_user), bpt: Bpt = Depends(get_bpt)) -> dict[str, Any]:
+    return await answer(bpt.cancel_friend(user.id, loan_id))
+
+
+@router.post("/friend-loans/{loan_id}/repay")
+async def repay_friend(
+    loan_id: str, body: AmountBody, user: User = Depends(current_user), bpt: Bpt = Depends(get_bpt)
+) -> dict[str, Any]:
+    return await answer(bpt.repay_friend(user.id, loan_id, body.amount))
 
 
 @router.post("/{kind}")

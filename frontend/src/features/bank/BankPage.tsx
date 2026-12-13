@@ -1,8 +1,10 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, NavLink, useParams, useSearchParams } from 'react-router-dom'
 import { Button } from '../../components/Button'
-import { bpt, formatBpt, TRANSFERS, type Balances, type Place, type Transfer } from '../../lib/bpt'
+import { bpt, formatBpt, TRANSFERS, type Balances, type FriendLoan, type Place, type Transfer } from '../../lib/bpt'
 import { Activity } from './Activity'
+import { AmountEntry, quickAmounts } from './AmountEntry'
+import { Loans } from './Loans'
 import styles from './BankPage.module.css'
 import { stroke } from './icons'
 import { PinBoxes, Security } from './Security'
@@ -11,7 +13,7 @@ import { useWallet } from './WalletProvider'
 
 const QUICK = [100, 500, 1000]
 
-type SectionId = 'overview' | 'transfer' | 'activity' | 'security'
+type SectionId = 'overview' | 'transfer' | 'loans' | 'activity' | 'security'
 
 const SECTIONS: { id: SectionId; label: string; icon: ReactNode }[] = [
   {
@@ -31,6 +33,16 @@ const SECTIONS: { id: SectionId; label: string; icon: ReactNode }[] = [
       <g {...stroke}>
         <path d="M5 8.5h13M14.5 5 18 8.5 14.5 12" />
         <path d="M19 15.5H6M9.5 12 6 15.5 9.5 19" />
+      </g>
+    ),
+  },
+  {
+    id: 'loans',
+    label: 'Loans',
+    icon: (
+      <g {...stroke}>
+        <ellipse cx="12" cy="7" rx="7" ry="2.5" />
+        <path d="M5 7v5c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V7M5 12v5c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-5" />
       </g>
     ),
   },
@@ -113,6 +125,7 @@ export function BankPage() {
 
 function Section({ id, balances }: { id: SectionId; balances: Balances }) {
   if (id === 'overview') return <Overview balances={balances} />
+  if (id === 'loans' && balances.open) return <Loans balances={balances} />
   if (id === 'activity') {
     return (
       <div className={styles.panel}>
@@ -145,8 +158,14 @@ const ACTIONS: { kind: Transfer; label: string; icon: ReactNode }[] = [
   { kind: 'unsave', label: 'Take out', icon: <path d="M6 9.5h12V19H6zM9 9.5V7a3 3 0 0 1 5.8-1M12 13v2.5" /> },
 ]
 
+/** What is owed on open friend loans on one side of them. */
+function owed(balances: Balances, role: FriendLoan['role']): number {
+  return balances.friend_loans.filter((l) => l.role === role && l.status === 'open').reduce((sum, l) => sum + l.owed, 0)
+}
+
 function Overview({ balances }: { balances: Balances }) {
   const total = balances.bank + balances.savings + balances.wallet
+  const asking = balances.friend_loans.filter((l) => l.role === 'lender' && l.status === 'asked').length
   return (
     <>
       <section className={styles.hero} aria-label="Total balance">
@@ -193,60 +212,90 @@ function Overview({ balances }: { balances: Balances }) {
         </ul>
       </section>
 
-      <div className={styles.overviewGrid}>
-        <section className={styles.panel} aria-label="Recent activity">
-          <div className={styles.panelHead}>
-            <h2 className={styles.panelTitle}>Recent activity</h2>
-            <Link to="/bank/activity" className={styles.more}>
-              See all
-            </Link>
-          </div>
-          <Activity balances={balances} limit={5} />
+      <div className={styles.glance}>
+        <section className={styles.panel} aria-labelledby="savings-title">
+          <h2 id="savings-title" className={styles.panelTitle}>
+            Savings
+          </h2>
+          <dl className={styles.facts}>
+            <div>
+              <dt>Rate</dt>
+              <dd>{balances.interest_percent}% a day</dd>
+            </div>
+            <div>
+              <dt>Next day’s interest</dt>
+              <dd>{formatBpt(Math.floor((balances.savings * balances.interest_percent) / 100))}</dd>
+            </div>
+          </dl>
+          <p className={styles.note}>Paid for each full day the BPT stay saved.</p>
+          <Link to="/bank/transfer?kind=save" className={styles.more}>
+            Save more
+          </Link>
         </section>
 
-        <div className={styles.aside}>
-          <section className={styles.panel} aria-labelledby="savings-title">
-            <h2 id="savings-title" className={styles.panelTitle}>
-              Savings
-            </h2>
-            <dl className={styles.facts}>
-              <div>
-                <dt>Rate</dt>
-                <dd>{balances.interest_percent}% a day</dd>
-              </div>
-              <div>
-                <dt>Next day’s interest</dt>
-                <dd>{formatBpt(Math.floor((balances.savings * balances.interest_percent) / 100))}</dd>
-              </div>
-            </dl>
-            <p className={styles.note}>Paid for each full day the BPT stay saved.</p>
-            <Link to="/bank/transfer?kind=save" className={styles.more}>
-              Save more
-            </Link>
-          </section>
-
-          <section className={styles.panel} aria-labelledby="security-title">
-            <h2 id="security-title" className={styles.panelTitle}>
-              Security
-            </h2>
-            <dl className={styles.facts}>
-              <div>
-                <dt>PIN</dt>
-                <dd>{balances.has_pin ? 'On' : 'Off'}</dd>
-              </div>
-              {balances.has_pin && (
+        <section className={styles.panel} aria-labelledby="loans-title">
+          <h2 id="loans-title" className={styles.panelTitle}>
+            Loans
+          </h2>
+          <dl className={styles.facts}>
+            <div>
+              <dt>Owed to the bank</dt>
+              <dd>{formatBpt(balances.loan)}</dd>
+            </div>
+            {balances.open && (
+              <>
                 <div>
-                  <dt>Bank</dt>
-                  <dd>{balances.open ? 'Unlocked' : 'Locked'}</dd>
+                  <dt>Owed to friends</dt>
+                  <dd>{formatBpt(owed(balances, 'borrower'))}</dd>
                 </div>
-              )}
-            </dl>
-            <Link to="/bank/security" className={styles.more}>
-              {balances.has_pin ? 'Manage PIN' : 'Set up a PIN'}
-            </Link>
-          </section>
-        </div>
+                <div>
+                  <dt>Friends owe you</dt>
+                  <dd>{formatBpt(owed(balances, 'lender'))}</dd>
+                </div>
+              </>
+            )}
+          </dl>
+          {asking > 0 && (
+            <p className={styles.note}>
+              {asking === 1 ? 'A friend is' : `${asking} friends are`} asking you for a loan.
+            </p>
+          )}
+          <Link to="/bank/loans" className={styles.more}>
+            {asking > 0 ? 'Answer' : 'Borrow or repay'}
+          </Link>
+        </section>
+
+        <section className={styles.panel} aria-labelledby="security-title">
+          <h2 id="security-title" className={styles.panelTitle}>
+            Security
+          </h2>
+          <dl className={styles.facts}>
+            <div>
+              <dt>PIN</dt>
+              <dd>{balances.has_pin ? 'On' : 'Off'}</dd>
+            </div>
+            {balances.has_pin && (
+              <div>
+                <dt>Bank</dt>
+                <dd>{balances.open ? 'Unlocked' : 'Locked'}</dd>
+              </div>
+            )}
+          </dl>
+          <Link to="/bank/security" className={styles.more}>
+            {balances.has_pin ? 'Manage PIN' : 'Set up a PIN'}
+          </Link>
+        </section>
       </div>
+
+      <section className={styles.panel} aria-label="Recent activity">
+        <div className={styles.panelHead}>
+          <h2 className={styles.panelTitle}>Recent activity</h2>
+          <Link to="/bank/activity" className={styles.more}>
+            See all
+          </Link>
+        </div>
+        <Activity balances={balances} limit={8} />
+      </section>
     </>
   )
 }
@@ -269,11 +318,6 @@ function TransferForm({ balances }: { balances: Balances }) {
 
   function choose(next: Transfer) {
     setKind(next)
-    setError('')
-  }
-
-  function pick(n: number) {
-    setTyped(String(n))
     setError('')
   }
 
@@ -356,47 +400,16 @@ function TransferForm({ balances }: { balances: Balances }) {
         </div>
       </div>
 
-      <div className={styles.amount}>
-        <label htmlFor="transfer-amount" className={styles.amountLabel}>
-          Amount
-        </label>
-        <div className={styles.amountRow}>
-          <input
-            id="transfer-amount"
-            className={styles.amountInput}
-            inputMode="numeric"
-            autoComplete="off"
-            placeholder="0"
-            // the width in browsers without field-sizing: content
-            size={Math.max(1, amount.toLocaleString('en-US').length)}
-            value={typed ? amount.toLocaleString('en-US') : ''}
-            onChange={(e) => {
-              // 12 digits keeps the number exact as a JavaScript number and well past any balance
-              setTyped(e.target.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 12))
-              setError('')
-            }}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? 'transfer-amount-error' : undefined}
-          />
-          <span className={styles.amountUnit}>BPT</span>
-        </div>
-        {error && (
-          <p id="transfer-amount-error" className={styles.error} role="alert">
-            {error}
-          </p>
-        )}
-      </div>
-
-      <div className={styles.quick}>
-        {QUICK.map((n) => (
-          <button key={n} type="button" className={styles.chip} disabled={n > balances[from]} onClick={() => pick(n)}>
-            {n.toLocaleString('en-US')}
-          </button>
-        ))}
-        <button type="button" className={styles.chip} disabled={!balances[from]} onClick={() => pick(balances[from])}>
-          All
-        </button>
-      </div>
+      <AmountEntry
+        value={typed}
+        onChange={(digits) => {
+          setTyped(digits)
+          setError('')
+        }}
+        error={error}
+        quick={quickAmounts(QUICK, balances[from])}
+        most={balances[from]}
+      />
 
       {to === 'savings' && (
         <p className={styles.note}>Savings earn {balances.interest_percent}% a day, paid in whole BPT at the end of each full day.</p>

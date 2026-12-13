@@ -15,16 +15,27 @@ const PLACES: { id: Place | null; label: string }[] = [
 ]
 const PAGE = 25 // moves shown before "Show more"
 
+const IN = 'M12 4v10M8 10l4 4 4-4M5 19h14'
+const OUT = 'M12 14V4M8 8l4-4 4 4M5 19h14'
+const PERCENT = 'M7 17 17 7M8 9.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3ZM16 17.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z'
+
 /** Each move as a bank statement line: a title, and a line under it saying where the BPT went. Moves by a game are
- *  titled with the game. */
+ *  titled with the game, and moves with a friend with the friend. */
 const LINES: Record<MoveKind, { title: string; detail: string; icon: ReactNode }> = {
   withdraw: { title: 'Withdraw', detail: MOVE_LABELS.withdraw, icon: <path d="M12 5v12M6.5 11.5 12 17l5.5-5.5" /> },
   deposit: { title: 'Deposit', detail: MOVE_LABELS.deposit, icon: <path d="M12 19V7M6.5 12.5 12 7l5.5 5.5" /> },
   save: { title: 'Save', detail: MOVE_LABELS.save, icon: <path d="M6 10h12v9H6zM9 10V7.5a3 3 0 0 1 6 0V10" /> },
   unsave: { title: 'Take out savings', detail: MOVE_LABELS.unsave, icon: <path d="M6 10h12v9H6zM9 10V7.5a3 3 0 0 1 5.8-1" /> },
-  interest: { title: 'Interest', detail: 'Paid into savings', icon: <path d="M7 17 17 7M8 9.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3ZM16 17.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z" /> },
+  interest: { title: 'Interest', detail: 'Paid into savings', icon: <path d={PERCENT} /> },
   take: { title: 'Game', detail: MOVE_LABELS.take, icon: <path d="M5 8h14v9H5zM9 12.5h3M10.5 11v3M15 12h.5M16.5 13.5h.5" /> },
   give: { title: 'Game', detail: MOVE_LABELS.give, icon: <path d="M5 8h14v9H5zM9 12.5h3M10.5 11v3M15 12h.5M16.5 13.5h.5" /> },
+  borrow: { title: 'Bank loan', detail: MOVE_LABELS.borrow, icon: <path d={IN} /> },
+  repay: { title: 'Bank loan', detail: MOVE_LABELS.repay, icon: <path d={OUT} /> },
+  loan_interest: { title: 'Loan interest', detail: MOVE_LABELS.loan_interest, icon: <path d={PERCENT} /> },
+  friend_borrow: { title: 'Friend', detail: MOVE_LABELS.friend_borrow, icon: <path d={IN} /> },
+  friend_repay: { title: 'Friend', detail: MOVE_LABELS.friend_repay, icon: <path d={OUT} /> },
+  friend_lend: { title: 'Friend', detail: MOVE_LABELS.friend_lend, icon: <path d={OUT} /> },
+  friend_repaid: { title: 'Friend', detail: MOVE_LABELS.friend_repaid, icon: <path d={IN} /> },
 }
 
 function gameName(id: string): string {
@@ -177,7 +188,7 @@ export function Activity({ balances, limit }: { balances: Balances; limit?: numb
                             </svg>
                           </span>
                           <span className={styles.moveWhat}>
-                            <span className={styles.moveTitle}>{m.game ? gameName(m.game) : LINES[m.kind].title}</span>
+                            <span className={styles.moveTitle}>{m.game ? gameName(m.game) : (m.friend ?? LINES[m.kind].title)}</span>
                             <span className={styles.moveDetail}>{LINES[m.kind].detail}</span>
                           </span>
                           <span className={styles.moveEnd}>

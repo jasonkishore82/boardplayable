@@ -37,6 +37,8 @@ class Settings(BaseSettings):
 
     # BPT a new player finds in their bank.
     bpt_bank_start: int = 10000
+    # The most a player can owe the Bank of Board Playable at once.
+    bpt_loan_limit: int = 5000
 
     # Comma-separated list of front-end origins allowed to call the API.
     cors_origins: str = ""
