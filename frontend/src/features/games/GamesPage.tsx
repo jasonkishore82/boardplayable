@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthProvider'
 import { Avatar } from '../../components/Avatar'
@@ -11,18 +11,22 @@ import { useFriendLists } from '../friends/useFriendLists'
 import { coverShot, coverStyle } from './covers'
 import styles from './GamesPage.module.css'
 
-// The Games home screen, laid out as a dashboard. The main column has a search box and category chips, a large
-// banner for the selected game (the arrows step through the list), a carousel of games you can play now, the games
-// still on their way, and the games you finished recently. The side column describes the selected game, shows your
-// record in it, and lists your friends. Everything comes from the catalog, this device's game history and the
+// The Games home screen. The main column has a search box and category buttons, a large banner for the selected game
+// (the arrows step through the list), the games you can play now, and the games you finished recently. The side column
+// shows your record in the selected game and lists your friends. Everything comes from the catalog, this device's game history and the
 // friends list; nothing is made up.
+
+/** Only games that can be played now. Coming-soon games, showcased or not, stay hidden until they ship. */
+const LISTED = GAMES.filter((g) => g.status === 'available')
+/** Only the categories that have a game to show. */
+const LISTED_CATEGORIES = CATEGORIES.filter((c) => LISTED.some((g) => g.category === c.id))
 
 const categoryLabel = (id: CategoryId) => CATEGORIES.find((c) => c.id === id)?.label ?? id
 
 export function GamesPage() {
   const { user } = useAuth()
   const history = useGameHistory(user?.id)
-  // The dashboard has its own calm background. A photo the player chose in Profile still shows, under a veil;
+  // This page has its own flat background. A photo the player chose in Profile still shows, under a veil;
   // the default animated aurora is too loud behind panels of information, so it is covered.
   const photo = !!useBackdrop().src
   const [query, setQuery] = useState('')
@@ -31,14 +35,13 @@ export function GamesPage() {
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return GAMES.filter(
+    return LISTED.filter(
       (g) =>
         (category === 'all' || g.category === category) &&
         (!q || g.name.toLowerCase().includes(q) || g.description.toLowerCase().includes(q)),
     )
   }, [query, category])
-  const playable = shown.filter((g) => g.status === 'available' || g.showcase)
-  const soon = shown.filter((g) => g.status !== 'available' && !g.showcase)
+  const playable = shown
 
   // The selection follows the filters: if the chosen game is filtered out, the first one left takes its place.
   const selected = shown.find((g) => g.id === selectedId) ?? playable[0] ?? shown[0]
@@ -68,39 +71,19 @@ export function GamesPage() {
               autoComplete="off"
             />
           </label>
-          <div className={styles.chips} role="group" aria-label="Category">
-            {[{ id: 'all' as const, label: 'All' }, ...CATEGORIES].map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                className={styles.chip}
-                aria-pressed={category === c.id}
-                onClick={() => setCategory(c.id)}
-              >
-                {c.label}
-              </button>
-            ))}
-          </div>
+          <Chips category={category} onChoose={setCategory} />
         </div>
 
         {selected ? (
           <Hero game={selected} onPrev={() => step(-1)} onNext={() => step(1)} canStep={shown.length > 1} />
         ) : (
-          <p className={styles.empty}>No games match “{query}”.</p>
+          <p className={styles.empty}>No games found.</p>
         )}
 
         {playable.length > 0 && (
-          <Shelf title="Play now" count={playable.length}>
+          <Shelf title="All games" listKey={category}>
             {playable.map((game, i) => (
               <Card key={game.id} game={game} index={i} selected={game.id === selected?.id} onSelect={setSelectedId} />
-            ))}
-          </Shelf>
-        )}
-
-        {soon.length > 0 && (
-          <Shelf title="Coming soon" count={soon.length} small>
-            {soon.map((game, i) => (
-              <Card key={game.id} game={game} index={i} selected={game.id === selected?.id} onSelect={setSelectedId} small />
             ))}
           </Shelf>
         )}
@@ -109,9 +92,48 @@ export function GamesPage() {
       </div>
 
       <aside className={styles.side} aria-label="Selected game and friends">
-        {selected && <Detail game={selected} history={history} />}
+        {selected && <Record game={selected} history={history} />}
         {social && <Friends />}
       </aside>
+    </div>
+  )
+}
+
+/* ---------------- Categories ---------------- */
+
+/** The category buttons, with one highlight that slides to the chosen one rather than jumping. */
+function Chips({ category, onChoose }: { category: CategoryId | 'all'; onChoose: (id: CategoryId | 'all') => void }) {
+  const row = useRef<HTMLDivElement>(null)
+  const [mark, setMark] = useState<{ left: number; width: number } | null>(null)
+
+  useLayoutEffect(() => {
+    const el = row.current
+    if (!el) return
+    const place = () => {
+      const chosen = el.querySelector<HTMLElement>('[aria-pressed="true"]')
+      if (chosen) setMark({ left: chosen.offsetLeft, width: chosen.offsetWidth })
+    }
+    place()
+    // fonts loading or the window changing size move the buttons
+    const watch = new ResizeObserver(place)
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [category])
+
+  return (
+    <div ref={row} className={styles.chips} role="group" aria-label="Category">
+      {mark && (
+        <span
+          className={styles.chipMark}
+          aria-hidden="true"
+          style={{ transform: `translateX(${mark.left}px)`, width: mark.width }}
+        />
+      )}
+      {[{ id: 'all' as const, label: 'All' }, ...LISTED_CATEGORIES].map((c) => (
+        <button key={c.id} type="button" className={styles.chip} aria-pressed={category === c.id} onClick={() => onChoose(c.id)}>
+          {c.label}
+        </button>
+      ))}
     </div>
   )
 }
@@ -119,43 +141,26 @@ export function GamesPage() {
 /* ---------------- Banner ---------------- */
 
 function Hero({ game, onPrev, onNext, canStep }: { game: Game; onPrev: () => void; onNext: () => void; canStep: boolean }) {
-  const available = game.status === 'available'
   const shot = coverShot(game)
   return (
     <section
-      className={[styles.hero, shot && styles.heroWithShot].filter(Boolean).join(' ')}
+      className={styles.hero}
       style={coverStyle(game)}
-      aria-label={`Featured: ${game.name}`}
+      aria-label={game.name}
     >
-      {/* The in-game screenshot fills the banner, darkened toward the text side. Keyed so it fades in per game. */}
-      {shot && (
-        // The whole frame on the right (never cropped), over a blurred copy of itself that fills the banner.
-        <div key={shot} className={styles.heroShots} aria-hidden="true">
-          <img className={styles.heroShotBlur} src={shot} alt="" />
-          <img className={styles.heroShot} src={shot} alt="" />
-        </div>
-      )}
-      {/* Keyed by the game, so the art and words slide in again when the selection changes. */}
-      <div key={game.id} className={styles.heroInner}>
-        <div className={styles.heroText}>
-          <span className={styles.badge}>
-            {categoryLabel(game.category)} · {formatPlayers(game.players)}
-          </span>
-          <h2 className={styles.heroTitle}>{game.name}</h2>
-          <p className={styles.heroDesc}>{game.description}</p>
-          {available ? (
-            <Link to={`/games/${game.id}`} className={styles.playBig}>
-              <PlayIcon /> Play now
-            </Link>
-          ) : (
-            <span className={styles.soonBig}>Coming soon</span>
-          )}
-        </div>
-        {!shot && (
-          <div className={styles.heroArt} aria-hidden="true">
-            <GameGlyph id={game.id} size={220} />
-          </div>
-        )}
+      {/* Words on the left, the in-game screenshot on the right (the game's icon until it has one). */}
+      <div className={styles.heroText}>
+        <h2 className={styles.heroTitle}>{game.name}</h2>
+        <p className={styles.heroDesc}>{game.description}</p>
+        <p className={styles.heroMeta}>
+          {categoryLabel(game.category)}, {formatPlayers(game.players).toLowerCase()}
+        </p>
+        <Link to={`/games/${game.id}`} className={styles.playBig} aria-label={`Play ${game.name}`}>
+          Play
+        </Link>
+      </div>
+      <div className={styles.heroArt} aria-hidden="true">
+        {shot ? <img src={shot} alt="" /> : <GameGlyph id={game.id} size={200} />}
       </div>
       {canStep && (
         <div className={styles.heroNav}>
@@ -173,14 +178,16 @@ function Hero({ game, onPrev, onNext, canStep }: { game: Game; onPrev: () => voi
 
 /* ---------------- Rows of cards ---------------- */
 
-function Shelf({ title, count, small, children }: { title: string; count: number; small?: boolean; children: ReactNode }) {
+/** `listKey` changes with the filter, so the cards come in afresh and fade up in order. */
+function Shelf({ title, listKey, children }: { title: string; listKey: string; children: ReactNode }) {
   return (
     <section className={styles.shelf} aria-label={title}>
       <header className={styles.shelfHead}>
         <h2>{title}</h2>
-        <span className={styles.count}>{count}</span>
       </header>
-      <ul className={[styles.cards, small && styles.cardsSmall].filter(Boolean).join(' ')}>{children}</ul>
+      <ul key={listKey} className={styles.cards}>
+        {children}
+      </ul>
     </section>
   )
 }
@@ -189,45 +196,35 @@ function Card({
   game,
   index,
   selected,
-  small,
   onSelect,
 }: {
   game: Game
   index: number
   selected: boolean
-  small?: boolean
   onSelect: (id: string) => void
 }) {
-  const available = game.status === 'available'
   return (
     <li
-      className={[styles.card, small && styles.cardSmall, selected && styles.cardSelected].filter(Boolean).join(' ')}
+      className={[styles.card, selected && styles.cardSelected].filter(Boolean).join(' ')}
       style={{ ...coverStyle(game), '--i': index } as CSSProperties}
     >
-      {/* The whole card selects the game; the round button plays it. */}
+      {/* The whole card selects the game; the red button plays it. */}
       <button type="button" className={styles.cardSelect} aria-pressed={selected} onClick={() => onSelect(game.id)}>
         <span className={styles.cardArt} aria-hidden="true">
           {coverShot(game) ? (
-            <>
-              <img className={styles.cardShotBlur} src={coverShot(game)} alt="" loading="lazy" />
-              <img className={styles.cardShot} src={coverShot(game)} alt="" loading="lazy" />
-            </>
+            <img src={coverShot(game)} alt="" loading="lazy" />
           ) : (
             <GameGlyph id={game.id} size={80} />
           )}
         </span>
         <span className={styles.cardInfo}>
           <span className={styles.cardName}>{game.name}</span>
-          <span className={styles.cardMeta}>{available ? categoryLabel(game.category) : 'Soon'}</span>
+          <span className={styles.cardMeta}>{categoryLabel(game.category)}</span>
         </span>
       </button>
-      {available ? (
-        <Link to={`/games/${game.id}`} className={styles.cardPlay} aria-label={`Play ${game.name}`}>
-          <PlayIcon />
-        </Link>
-      ) : (
-        game.showcase && <span className={styles.cardSoonTag}>Coming soon</span>
-      )}
+      <Link to={`/games/${game.id}`} className={styles.cardPlay} aria-label={`Play ${game.name}`}>
+        <PlayIcon />
+      </Link>
     </li>
   )
 }
@@ -255,7 +252,7 @@ function Recent({ history, onSelect }: { history: PlayedGame[]; onSelect: (id: s
         <h2>Recently played</h2>
       </header>
       {recent.length === 0 ? (
-        <p className={styles.panelEmpty}>Games you finish show up here, with who you played and how it went.</p>
+        <p className={styles.panelEmpty}>You haven’t finished a game yet.</p>
       ) : (
         <ul className={styles.recent}>
           {recent.map((g) => {
@@ -287,75 +284,33 @@ function Recent({ history, onSelect }: { history: PlayedGame[]; onSelect: (id: s
 
 /* ---------------- Side column ---------------- */
 
-function Detail({ game, history }: { game: Game; history: PlayedGame[] }) {
+function Record({ game, history }: { game: Game; history: PlayedGame[] }) {
+  // Solo games have no opponent, so there are no wins to count.
+  if (game.players?.max === 1) return null
   const mine = history.filter((h) => h.gameId === game.id)
-  const played = mine.length
-  const won = mine.filter((h) => h.result === 'won').length
-  const rate = played ? Math.round((won / played) * 100) : 0
-  const available = game.status === 'available'
-  // Solo games (no opponent) have no wins to count, so their record would always read zero.
-  const solo = game.players?.max === 1
+  const count = (result: PlayedGame['result']) => mine.filter((h) => h.result === result).length
   return (
-    <section className={[styles.panel, styles.detail].join(' ')} style={coverStyle(game)} aria-label={`About ${game.name}`}>
-      <div key={game.id} className={styles.detailInner}>
-        <div className={styles.detailArt} aria-hidden="true">
-          <GameGlyph id={game.id} size={96} />
-        </div>
-        <h2 className={styles.detailName}>{game.name}</h2>
-        <p className={styles.detailMeta}>
-          {categoryLabel(game.category)} · {formatPlayers(game.players)}
-        </p>
-
-        <h3 className={styles.panelTitle}>About</h3>
-        <p className={styles.detailAbout}>{game.description}</p>
-
-        <h3 className={styles.panelTitle}>Your record</h3>
-        {solo ? (
-          <p className={styles.panelEmpty}>A solo game: no score, nothing to win. Just play.</p>
-        ) : (
-          <div className={styles.rings}>
-            <Ring value={played} max={Math.max(played, 10)} label="Played" color="#4b8bff" />
-            <Ring value={won} max={Math.max(played, 1)} label="Won" color="#3ddc4c" />
-            <Ring value={rate} max={100} label="Win rate" suffix="%" color="#c56bff" />
+    <section className={styles.panel} aria-label={`Your ${game.name} record`}>
+      <h2 className={styles.panelTitle}>Your {game.name} record</h2>
+      {mine.length === 0 ? (
+        <p className={styles.panelEmpty}>No games played.</p>
+      ) : (
+        <dl className={styles.record}>
+          <div>
+            <dt>Won</dt>
+            <dd>{count('won')}</dd>
           </div>
-        )}
-
-        {available ? (
-          <Link to={`/games/${game.id}`} className={styles.playWide}>
-            <PlayIcon /> Play {game.name}
-          </Link>
-        ) : (
-          <span className={styles.soonWide}>Coming soon</span>
-        )}
-      </div>
+          <div>
+            <dt>Lost</dt>
+            <dd>{count('lost')}</dd>
+          </div>
+          <div>
+            <dt>Drawn</dt>
+            <dd>{count('draw')}</dd>
+          </div>
+        </dl>
+      )}
     </section>
-  )
-}
-
-function Ring({ value, max, label, color, suffix = '' }: { value: number; max: number; label: string; color: string; suffix?: string }) {
-  const r = 26
-  const c = 2 * Math.PI * r
-  const frac = max > 0 ? Math.min(value / max, 1) : 0
-  return (
-    <figure className={styles.ring}>
-      <svg width="68" height="68" viewBox="0 0 68 68" aria-hidden="true">
-        <circle cx="34" cy="34" r={r} className={styles.ringTrack} />
-        <circle
-          cx="34"
-          cy="34"
-          r={r}
-          className={styles.ringValue}
-          stroke={color}
-          strokeDasharray={`${c * frac} ${c}`}
-          transform="rotate(-90 34 34)"
-        />
-      </svg>
-      <b>
-        {value}
-        {suffix}
-      </b>
-      <figcaption>{label}</figcaption>
-    </figure>
   )
 }
 
@@ -366,7 +321,7 @@ function Friends() {
   return (
     <section className={[styles.panel, styles.friendsPanel].join(' ')} aria-label="Friends">
       <header className={styles.panelHead}>
-        <h3 className={styles.panelTitle}>Friends {lists && <span className={styles.count}>{friends.length}</span>}</h3>
+        <h2 className={styles.panelTitle}>Friends</h2>
         <Link to="/friends" className={styles.seeAll}>
           See all
         </Link>
@@ -381,7 +336,7 @@ function Friends() {
       ) : !lists ? (
         <p className={styles.panelEmpty}>Loading…</p>
       ) : friends.length === 0 ? (
-        <p className={styles.panelEmpty}>No friends yet. Add someone by username on the Friends tab.</p>
+        <p className={styles.panelEmpty}>No friends yet. You can add people by username on the Friends page.</p>
       ) : (
         <ul className={styles.friends}>
           {friends.map((f) => (

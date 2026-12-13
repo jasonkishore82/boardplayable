@@ -1,81 +1,37 @@
-/* The Games dashboard: a main column (search, banner, rows of games, recently played) and a side column (the
-   selected game, your record, friends). Colours follow the Playline palette: deep indigo-navy panels, a magenta-to-blue
-   gradient for the main accent, green for Play, soft lavender for secondary text. The palette is set here by
-   re-pointing the app's colour tokens for this page only, with a light version below. Covers use --c1 / --c2. */
+/* The Games page: a main column (search, banner, all games, recently played) and a side column (your record and your
+   friends). Flat surfaces from the app's own tokens, so it follows the light and dark themes. Red means Play and
+   nothing else. --c1 / --c2 are a game's cover colours (covers.ts), used where it has no screenshot yet. */
 .page {
-  --glide: cubic-bezier(0.22, 1, 0.36, 1);
-  --pl-bg: #0b0c11;
-  --pl-panel: #15161e;
-  --pl-panel-2: #1c1e28;
-  --pl-line: #262835;
-  --pl-grad: linear-gradient(90deg, #d62ee8, #4b5bff);
-  --pl-green: #3ddc4c;
-  --pl-green-text: #08240c;
-  --bg: var(--pl-bg);
-  --surface: var(--pl-panel);
-  --surface-raised: var(--pl-panel-2);
-  --border: var(--pl-line);
-  --border-strong: #363949;
-  --text: #ffffff;
-  --text-muted: #a1a3b3;
-  --text-faint: #6c6f80;
-  --overlay: rgb(255 255 255 / 0.05);
-  --overlay-strong: rgb(255 255 255 / 0.1);
-  --accent-bright: #c56bff;
-  --accent-soft: rgb(197 107 255 / 0.18);
-  --panel-bg: var(--pl-panel);
-  --panel-line: var(--pl-line);
-  --r-xl: 20px;
+  --play: #e3123f;
+  --play-hover: #c40f36;
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-columns: minmax(0, 1fr) 300px;
   align-items: start;
   gap: var(--space-5);
-  /* fills the space beside the sidebar, edge to edge, with a modest gutter (no centred max-width) */
   width: 100%;
   min-height: calc(100dvh - var(--topbar-height));
-  margin: 0;
   padding: var(--space-5) var(--space-5) var(--space-7);
   color: var(--text);
 }
 
-/* The page's own background: flat near-black, no glow. It covers the app's animated backdrop; a photo chosen in
-   Profile still shows through a heavy veil (data-photo). */
+/* The page's own flat background. It covers the app's backdrop; a photo chosen in Profile still shows faintly. */
 .page::before {
   content: '';
   position: fixed;
   inset: 0;
   z-index: -1;
-  background: var(--pl-bg);
+  background: var(--bg);
   pointer-events: none;
 }
 
 .page[data-photo]::before {
-  background: rgb(11 12 17 / 0.9);
-}
-
-:global([data-theme='light']) .page {
-  --pl-bg: #eef0f8;
-  --pl-panel: #ffffff;
-  --pl-panel-2: #f4f5fb;
-  --pl-line: #dfe2f0;
-  --border-strong: #c9cde6;
-  --text: #15172e;
-  --text-muted: #5b5f8a;
-  --text-faint: #8a8db3;
-  --overlay: rgb(21 23 46 / 0.04);
-  --overlay-strong: rgb(21 23 46 / 0.08);
-  --accent-bright: #8a2fd6;
-  --accent-soft: rgb(138 47 214 / 0.12);
-}
-
-:global([data-theme='light']) .page[data-photo]::before {
-  background: rgb(238 240 248 / 0.88);
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
 }
 
 .main {
   display: grid;
-  /* minmax(0, …) so a wide row (the scrolling chips or cards) scrolls instead of stretching the column */
+  /* minmax(0, …) so a wide row (the scrolling categories) scrolls instead of stretching the column */
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-5);
   min-width: 0;
@@ -88,26 +44,25 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3) var(--space-4);
-  animation: drop-in 520ms var(--glide) both;
 }
 
 .search {
   display: flex;
-  flex: 1 1 260px;
+  flex: 1 1 240px;
   align-items: center;
   gap: var(--space-2);
-  max-width: 420px;
-  height: 44px;
-  padding: 0 var(--space-4);
-  background: var(--panel-bg);
-  border: 1px solid var(--panel-line);
-  border-radius: 999px;
+  max-width: 360px;
+  height: 40px;
+  padding: 0 var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
   color: var(--text-muted);
-  transition: border-color 200ms var(--glide);
 }
 
 .search:focus-within {
-  border-color: var(--accent-bright);
+  border-color: var(--focus);
+  box-shadow: 0 0 0 1px var(--focus);
 }
 
 .search input {
@@ -118,303 +73,172 @@
   outline: none;
   color: var(--text);
   font: inherit;
-  font-size: 15px;
 }
 
 .search input::placeholder {
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 
 .chips {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 2px;
 }
 
-/* Every category tab is the same size and always has its box, so choosing one only changes colour, never size. */
-.chip {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 96px;
+/* The chosen category's highlight, one shape that slides between the buttons. */
+.chipMark {
+  position: absolute;
+  top: 0;
+  left: 0;
   height: 40px;
-  padding: 0 10px;
-  background: var(--pl-panel);
-  border: 1px solid var(--pl-line);
-  border-radius: 12px;
+  background: var(--text);
+  border-radius: var(--radius-sm);
+  transition:
+    transform 280ms var(--ease),
+    width 280ms var(--ease);
+}
+
+.chip {
+  position: relative;
+  flex: none;
+  height: 40px;
+  padding: 0 14px;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
   color: var(--text-muted);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition: color 200ms var(--glide), background 200ms var(--glide), border-color 200ms var(--glide);
+  transition:
+    color 280ms var(--ease),
+    background-color var(--duration) var(--ease);
 }
 
 .chip:hover {
-  border-color: var(--border-strong);
+  background: var(--overlay);
   color: var(--text);
 }
 
-/* a mouse click shouldn't leave a ring; keyboard focus gets a slim purple one instead of the heavy white default */
-.chip:focus:not(:focus-visible) {
-  outline: none;
-}
-
-.chip:focus-visible {
-  outline: 2px solid #c56bff;
-  outline-offset: 2px;
-}
-
-.chip[aria-pressed='true'] {
-  background: var(--pl-grad);
-  border-color: transparent;
-  color: #fff;
+/* the slide underneath is the highlight, so the chosen button itself stays clear */
+.chip[aria-pressed='true'],
+.chip[aria-pressed='true']:hover {
+  background: none;
+  color: var(--bg);
 }
 
 .empty {
   padding: var(--space-7) 0;
   color: var(--text-muted);
-  text-align: center;
 }
 
 /* ---------- Banner ---------- */
 
 .hero {
   position: relative;
-  min-height: clamp(240px, 30vw, 340px);
-  overflow: hidden;
-  /* the game's colours, pulled toward navy so they read as a tint */
-  background:
-    radial-gradient(45% 70% at 78% 45%, color-mix(in srgb, var(--c1) 22%, transparent), transparent 70%),
-    linear-gradient(110deg, #101118 0%, color-mix(in srgb, var(--c2) 18%, #13141c) 60%, color-mix(in srgb, var(--c1) 22%, #171821) 100%);
-  border: 1px solid var(--pl-line);
-  border-radius: var(--r-xl);
-  box-shadow: none;
-  color: #fff;
-  animation: rise 600ms var(--glide) both;
-  transition: background 500ms var(--glide);
-}
-
-.heroInner {
-  position: relative;
-  z-index: 1;
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-  align-items: center;
-  min-height: inherit;
-  padding: var(--space-6) var(--space-7);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  height: clamp(280px, 28vw, 380px);
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
 }
 
 .heroText {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-3);
-}
-
-.heroText > * {
-  animation: rise 520ms var(--glide) both;
-}
-
-.heroText > :nth-child(2) {
-  animation-delay: 50ms;
-}
-
-.heroText > :nth-child(3) {
-  animation-delay: 100ms;
-}
-
-.heroText > :nth-child(4) {
-  animation-delay: 150ms;
-}
-
-.badge {
-  padding: 4px 10px;
-  background: rgb(255 255 255 / 0.08);
-  border: 1px solid rgb(255 255 255 / 0.14);
-  border-radius: 8px;
-  color: #c9cbe6;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: var(--space-5) var(--space-6);
 }
 
 .heroTitle {
-  color: #fff; /* global h2 is muted grey */
-  font-size: clamp(30px, 3.8vw, 50px);
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  color: var(--text); /* global h2 is muted grey */
+  font-family: var(--font-brand);
+  font-size: clamp(28px, 2.6vw, 44px);
+  font-weight: 800;
+  letter-spacing: -0.03em;
   line-height: 1.05;
 }
 
 .heroDesc {
-  max-width: 42ch;
+  margin-top: var(--space-3);
   font-size: 16px;
-  line-height: 1.5;
-  color: #c9cbe6;
 }
 
-.playBig,
-.soonBig {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 46px;
+.heroMeta {
   margin-top: var(--space-2);
-  padding: 0 var(--space-5);
-  border-radius: 12px;
-  font-size: 15px;
-  font-weight: 700;
+  color: var(--text-muted);
+  font-size: 14px;
 }
 
 .playBig {
-  background: var(--pl-green);
-  color: var(--pl-green-text);
+  margin-top: var(--space-5);
+  padding: 11px 36px;
+  font-size: 16px;
+  font-weight: 600;
+  background: var(--play);
+  border-radius: var(--radius-sm);
+  color: #fff;
   text-decoration: none;
-  box-shadow: 0 8px 22px rgb(61 220 76 / 0.25);
-  transition: scale 280ms var(--glide);
 }
 
-.playBig:hover {
-  scale: 1.05;
+.playBig:hover,
+.cardPlay:hover {
+  background: var(--play-hover);
 }
 
-.playBig:active {
-  scale: 0.97;
-}
-
-.soonBig {
-  background: rgb(255 255 255 / 0.06);
-  border: 1px solid rgb(255 255 255 / 0.18);
-  color: #c9cbe6;
-}
-
-.heroArt {
+/* A screenshot fills its box; a game without one shows its icon on a flat cover colour. */
+.heroArt,
+.cardArt {
   display: grid;
   place-items: center;
-  animation: art-in 700ms var(--glide) both;
-}
-
-/* ---------- In-game screenshots ---------- */
-
-/* The banner shows the whole screenshot (zoomed out, never cropped) on its right, faded into the text side, over a
-   blurred, darkened copy that fills the rest. A dark veil from the left keeps the title and button readable. */
-.heroShots {
-  position: absolute;
-  inset: 0;
+  min-width: 0;
+  min-height: 0;
   overflow: hidden;
-  animation: shot-in 700ms var(--glide) both;
+  background: var(--c2);
 }
 
-.heroShotBlur {
-  position: absolute;
-  inset: -10%;
-  width: 120%;
-  height: 120%;
-  object-fit: cover;
-  filter: blur(28px) brightness(0.55) saturate(1.1);
-}
-
-.heroShot {
-  position: absolute;
-  top: 0;
-  right: 0;
-  height: 100%;
-  width: auto;
-  max-width: 70%;
-  object-fit: contain;
-  object-position: right center;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 22%);
-  mask-image: linear-gradient(90deg, transparent 0%, #000 22%);
-}
-
-.heroWithShot::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  background:
-    linear-gradient(90deg, rgb(8 9 14 / 0.92) 0%, rgb(8 9 14 / 0.7) 38%, rgb(8 9 14 / 0.1) 75%, transparent 100%),
-    linear-gradient(0deg, rgb(8 9 14 / 0.45), transparent 40%);
-  pointer-events: none;
-}
-
-/* the words sit in the darkened left part; the picture shows on the right */
-.heroWithShot .heroInner {
-  grid-template-columns: minmax(0, 1fr);
-  max-width: 640px;
-}
-
-/* Cards too: the whole frame (contain), over a blurred copy that fills the card's picture area. */
-.cardShotBlur {
-  position: absolute;
-  inset: -10%;
-  width: 120%;
-  height: 120%;
-  object-fit: cover;
-  filter: blur(18px) brightness(0.6);
-}
-
-.cardShot {
-  position: absolute;
-  inset: 0;
+.heroArt img,
+.cardArt img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 500ms var(--glide);
-}
-
-.cardSelect:hover .cardShot {
-  transform: scale(1.05);
-}
-
-@keyframes shot-in {
-  from {
-    opacity: 0;
-    transform: scale(1.04);
-  }
-}
-
-.heroArt svg {
-  width: min(100%, 240px);
-  height: auto;
-  filter: drop-shadow(0 14px 26px rgb(5 6 20 / 0.45));
 }
 
 .heroNav {
   position: absolute;
-  top: var(--space-4);
-  right: var(--space-4);
-  z-index: 2;
+  right: 0;
+  bottom: 0;
   display: flex;
-  gap: var(--space-2);
 }
 
 .heroNav button {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  background: rgb(20 22 46 / 0.6);
-  border: 1px solid rgb(255 255 255 / 0.2);
-  border-radius: 10px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: #0b0c11;
+  border: 0;
   color: #fff;
   cursor: pointer;
-  transition: border-color 200ms var(--glide);
 }
 
 .heroNav button:hover {
-  border-color: rgb(255 255 255 / 0.4);
+  background: #2a2d3a;
 }
 
-/* the forward arrow is the filled one, as in the reference */
-.heroNav button:last-child {
-  background: var(--pl-grad);
-  border-color: transparent;
+.heroNav button:focus-visible {
+  outline-color: #fff;
+  outline-offset: -4px;
 }
 
-/* ---------- Rows of games ---------- */
+/* ---------- All games ---------- */
 
 .shelf {
   display: grid;
@@ -423,176 +247,117 @@
   min-width: 0;
 }
 
-.shelfHead {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
 .shelfHead h2 {
   color: var(--text);
-  font-size: 19px;
-  font-weight: 700;
+  font-size: 18px;
 }
 
-.count {
-  display: inline-grid;
-  place-items: center;
-  min-width: 22px;
-  height: 22px;
-  padding: 0 6px;
-  background: var(--overlay-strong);
-  border-radius: 999px;
-  color: var(--text-muted);
-  font-size: 11px;
-  font-weight: 700;
-}
-
-/* Every game card is the same size, playable or not: a grid of equal columns that fills the row and wraps.
-   auto-fill keeps the columns the same width even when a filter leaves only one or two cards. */
+/* auto-fill keeps the cards the same width even when a filter leaves only one or two. */
 .cards {
-  --h: 140px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: var(--space-4);
   margin: 0;
-  /* room for the selected card's outline */
-  padding: 4px;
+  padding: 0;
   list-style: none;
 }
 
 .card {
   position: relative;
   min-width: 0;
-  animation: rise 560ms var(--glide) both;
-  animation-delay: calc(var(--i, 0) * 50ms + 80ms);
+  animation: card-in 320ms var(--ease) backwards;
+  animation-delay: calc(var(--i) * 40ms);
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chipMark,
+  .chip {
+    transition: none;
+  }
+
+  .card {
+    animation: none;
+  }
 }
 
 .cardSelect {
-  display: grid;
+  display: block;
   width: 100%;
   padding: 0;
   overflow: hidden;
-  background: var(--panel-bg);
-  border: 1px solid var(--panel-line);
-  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
   color: var(--text);
   text-align: left;
   cursor: pointer;
-  outline: 2px solid transparent;
-  outline-offset: 0;
-  transition:
-    transform 300ms var(--glide),
-    outline-color 300ms var(--glide),
-    outline-offset 300ms var(--glide),
-    box-shadow 300ms var(--glide);
 }
 
 .cardSelect:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 14px 30px rgb(0 0 0 / 0.3);
+  border-color: var(--text-faint);
 }
 
 .cardSelected .cardSelect {
-  border-color: transparent;
-  outline-color: #c56bff;
-  outline-offset: 2px;
+  border-color: var(--text);
+  box-shadow: 0 0 0 1px var(--text);
 }
 
 .cardArt {
-  position: relative;
-  display: grid;
-  place-items: center;
-  height: var(--h);
-  overflow: hidden;
-  background:
-    radial-gradient(60% 80% at 70% 35%, color-mix(in srgb, var(--c1) 30%, transparent), transparent 75%),
-    linear-gradient(135deg, color-mix(in srgb, var(--c1) 26%, #171821), color-mix(in srgb, var(--c2) 24%, #0f1016));
-}
-
-.cardArt svg {
-  filter: drop-shadow(0 8px 14px rgb(5 6 20 / 0.4));
-  transition: transform 400ms var(--glide);
-}
-
-.cardSelect:hover .cardArt svg {
-  transform: scale(1.06);
+  aspect-ratio: 16 / 10;
 }
 
 .cardInfo {
   display: grid;
-  gap: 2px;
-  padding: 10px 56px 12px 14px;
+  padding: 10px 60px 12px 14px;
 }
 
 .cardName {
   overflow: hidden;
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .cardMeta {
   color: var(--text-muted);
-  font-size: 12px;
-}
-
-/* no Play button on a coming-soon card, so its name can use the full width */
-.cardSmall .cardInfo {
-  padding-right: 14px;
-}
-
-/* Not playable yet: a little muted. */
-.cardSmall .cardArt {
-  filter: saturate(0.7) brightness(0.9);
+  font-size: 13px;
 }
 
 .cardPlay {
   position: absolute;
   right: 12px;
-  bottom: 14px;
+  bottom: 13px;
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 38px;
-  background: var(--pl-green);
-  border-radius: 10px;
-  color: var(--pl-green-text);
-  box-shadow: 0 6px 16px rgb(61 220 76 / 0.25);
-  transition: scale 260ms var(--glide);
-}
-
-.cardSoonTag {
-  position: absolute;
-  right: 12px;
-  bottom: 21px;
-  padding: 5px 10px;
-  border-radius: 999px;
-  background: rgb(255 182 39 / 0.16);
-  color: #b77900;
-  font-size: 12px;
-  font-weight: 700;
-  pointer-events: none;
-}
-
-.cardPlay:hover {
-  scale: 1.12;
-}
-
-.cardPlay svg {
-  margin-left: 2px;
+  width: 40px;
+  height: 40px;
+  background: var(--play);
+  border-radius: var(--radius-sm);
+  color: #fff;
 }
 
 /* ---------- Recently played ---------- */
 
 .recent {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: var(--space-3);
   margin: 0;
   padding: 0;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
   list-style: none;
+}
+
+.recent li + li {
+  border-top: 1px solid var(--border);
 }
 
 .recentItem {
@@ -600,28 +365,25 @@
   align-items: center;
   gap: var(--space-3);
   width: 100%;
-  padding: 10px 12px;
-  background: var(--panel-bg);
-  border: 1px solid var(--panel-line);
-  border-radius: 16px;
+  padding: 10px 14px;
+  background: none;
+  border: 0;
   color: var(--text);
   text-align: left;
   cursor: pointer;
-  transition: border-color 200ms var(--glide);
 }
 
 .recentItem:hover {
-  border-color: var(--border-strong);
+  background: var(--overlay);
+}
+
+.recentItem:focus-visible {
+  outline-offset: -3px;
 }
 
 .recentIcon {
   display: grid;
   flex: none;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--c1, #1c1e28) 28%, #171821), color-mix(in srgb, var(--c2, #15161e) 26%, #0f1016));
-  border-radius: 12px;
 }
 
 .recentText {
@@ -631,296 +393,144 @@
 }
 
 .recentText b {
-  font-size: 14px;
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .recentText small {
   overflow: hidden;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .result {
   flex: none;
-  padding: 4px 10px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  background: var(--overlay-strong);
   color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .result[data-result='won'] {
-  background: rgb(62 207 142 / 0.18);
-  color: #3ecf8e;
-}
-
-.result[data-result='lost'] {
-  background: var(--danger-soft);
-  color: var(--danger);
+  color: var(--text);
 }
 
 /* ---------- Side column ---------- */
 
 .side {
   position: sticky;
-  top: calc(var(--topbar-height) + var(--space-4));
+  top: calc(var(--topbar-height) + var(--space-5));
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
   gap: var(--space-4);
-  animation: slide-in 600ms var(--glide) both;
-  animation-delay: 120ms;
+  min-width: 0;
 }
 
 .panel {
-  padding: var(--space-5);
-  background: var(--panel-bg);
-  border: 1px solid var(--panel-line);
-  border-radius: var(--r-xl);
+  padding: var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
 }
 
 .panelHead {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  margin-bottom: var(--space-3);
 }
 
 .panelTitle {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: var(--space-4) 0 var(--space-2);
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.panelHead .panelTitle {
-  margin: 0;
+  color: var(--text);
+  font-size: 15px;
 }
 
 .panelEmpty {
+  margin-top: var(--space-2);
   color: var(--text-muted);
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: 14px;
 }
 
-.detail {
-  /* a wash of the game's colour along the top of the panel */
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--c1) 7%, transparent), transparent 40%),
-    var(--panel-bg);
+.shelf > .panelEmpty {
+  margin-top: 0;
 }
 
-.detailInner {
-  display: grid;
-}
-
-.detailInner > * {
-  animation: rise 460ms var(--glide) both;
-}
-
-.detailArt {
-  display: grid;
-  place-items: center;
-  justify-self: center;
-  width: 140px;
-  height: 140px;
-  background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--c1) 22%, var(--pl-panel-2)), var(--pl-panel-2));
-  border: 1px solid var(--pl-line);
-  border-radius: 50%;
-  box-shadow: 0 0 0 8px color-mix(in srgb, var(--pl-panel-2) 60%, transparent);
-}
-
-.detailArt svg {
-  filter: drop-shadow(0 8px 14px rgb(0 0 0 / 0.35));
-}
-
-.detailName {
-  margin-top: var(--space-4);
-  color: var(--text);
-  font-size: 22px;
-  font-weight: 700;
-  text-align: center;
-}
-
-.detailMeta {
-  color: var(--text-muted);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-align: center;
-  text-transform: uppercase;
-}
-
-.detailAbout {
-  color: var(--text-muted);
-  font-size: 13px;
-  line-height: 1.55;
-}
-
-.rings {
+.record {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
 }
 
-.ring {
-  position: relative;
-  display: grid;
-  justify-items: center;
-  gap: 4px;
-  margin: 0;
-}
-
-.ring b {
-  position: absolute;
-  top: 34px;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  font-size: 16px;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-}
-
-.ring figcaption {
-  color: var(--text-muted);
-  font-size: 11px;
-}
-
-.ringTrack {
-  fill: none;
-  stroke: var(--overlay-strong);
-  stroke-width: 5;
-}
-
-.ringValue {
-  fill: none;
-  stroke-width: 5;
-  stroke-linecap: round;
-  transition: stroke-dasharray 700ms var(--glide);
-}
-
-.playWide,
-.soonWide {
+.record div {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 46px;
-  margin-top: var(--space-5);
-  border-radius: 14px;
-  font-size: 15px;
-  font-weight: 700;
+  flex-direction: column-reverse; /* the number above its label */
 }
 
-.playWide {
-  background: var(--pl-grad);
-  color: #fff;
-  text-decoration: none;
-  box-shadow: 0 10px 26px rgb(120 60 240 / 0.3);
-  transition: filter 200ms var(--glide), scale 260ms var(--glide);
-}
-
-.playWide:hover {
-  filter: brightness(1.1);
-}
-
-.playWide:active {
-  scale: 0.98;
-}
-
-.soonWide {
-  border: 1px solid var(--border-strong);
+.record dt {
   color: var(--text-muted);
+  font-size: 13px;
+}
+
+.record dd {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
 }
 
 .seeAll {
-  color: var(--accent-bright);
-  font-size: 13px;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.seeAll:hover {
-  text-decoration: underline;
+  font-size: 14px;
+  text-underline-offset: 3px;
 }
 
 .requests {
   display: block;
-  margin-bottom: var(--space-3);
+  margin-top: var(--space-3);
   padding: 8px 12px;
-  background: var(--accent-soft);
-  border-radius: 12px;
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 600;
+  background: var(--overlay-strong);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  font-weight: 500;
   text-decoration: none;
 }
 
-/* The friends panel keeps one fixed, roomy size whether you have one friend or fifty; a long list scrolls inside. */
-.friendsPanel {
-  display: flex;
-  flex-direction: column;
-  height: 440px;
-}
-
-.friendsPanel .panelTitle {
-  font-size: 16px;
-}
-
+/* A long list scrolls inside the panel. */
 .friends {
-  display: grid;
-  flex: 1;
-  align-content: start;
-  gap: var(--space-2);
-  min-height: 0;
-  margin: 0 calc(-1 * var(--space-2));
-  padding: 0 var(--space-2);
+  max-height: 380px;
+  margin: var(--space-3) 0 0;
+  padding: 0;
   overflow-y: auto;
   list-style: none;
-  scrollbar-width: thin;
 }
 
 .friends li {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: 10px;
-  border-radius: 14px;
-}
-
-.friends li:hover {
-  background: var(--overlay);
+  padding: 6px 0;
 }
 
 .friendName {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  font-size: 15px;
-  font-weight: 600;
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .friendBtn {
-  padding: 7px 16px;
+  padding: 6px 12px;
   background: var(--overlay-strong);
-  border-radius: 999px;
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 600;
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  font-weight: 500;
   text-decoration: none;
 }
 
 .friendBtn:hover {
-  background: var(--accent-soft);
+  background: var(--border-strong);
 }
 
 /* ---------- Smaller screens ---------- */
@@ -930,10 +540,10 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* the side column moves under the banner's rows, two panels side by side when there is room */
+  /* the side column moves under the games, its panels side by side when there is room */
   .side {
     position: static;
-    grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
     align-items: start;
   }
 }
@@ -954,76 +564,35 @@
     scrollbar-width: none;
   }
 
-  .chip {
-    flex: none;
+  /* the picture on top, the words under it */
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
   }
 
-  .heroInner {
-    grid-template-columns: minmax(0, 1fr) 96px;
-    padding: var(--space-5);
+  .heroArt {
+    order: -1;
+    aspect-ratio: 16 / 9;
   }
 
-  .heroArt svg {
-    width: 96px;
+  .heroText {
+    padding: var(--space-4);
   }
 
-  .heroDesc {
-    font-size: 14px;
+  .playBig {
+    align-self: stretch;
+    text-align: center;
+    margin-top: var(--space-4);
   }
 
   .heroNav {
-    top: var(--space-3);
-    right: var(--space-3);
+    top: 0;
+    bottom: auto;
   }
 
   /* two cards a row on phones */
   .cards {
-    --h: 110px;
     grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
     gap: var(--space-3);
-  }
-
-  .cardName {
-    font-size: 14px;
-  }
-}
-
-/* ---------- Motion ---------- */
-
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(16px);
-  }
-}
-
-@keyframes drop-in {
-  from {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-}
-
-@keyframes slide-in {
-  from {
-    opacity: 0;
-    transform: translateX(24px);
-  }
-}
-
-@keyframes art-in {
-  from {
-    opacity: 0;
-    transform: scale(0.9);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .page *,
-  .page *::before,
-  .page *::after {
-    animation-duration: 1ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 1ms !important;
   }
 }

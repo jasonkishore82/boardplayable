@@ -296,6 +296,26 @@ const glyphs: Record<string, Glyph> = {
 // the nets were part of Cricket until they became their own game: the same bat and ball
 glyphs['cricket-nets'] = glyphs.cricket
 
+// Race Car X: a low GT car on a chequered strip
+glyphs['race-car-x'] = (url, id) => (
+  <>
+    <defs>
+      {lin(id('body'), '#ff6a5c', '#b8231a')}
+    </defs>
+    {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+      <rect key={i} x={4 + i * 5} y={i % 2 ? 38 : 40} width="5" height="2" fill={i % 2 ? '#1c1c20' : '#f2f0ea'} />
+    ))}
+    <path d="M6 32c0-3 1.5-4.5 4-5l7-1.5 5-5h11l5 5 3.5 1c1.5.5 2.5 2 2.5 3.5V33H6z" fill={url('body')} />
+    <path d="M22.5 21.5h9.5l4 4.5H18.5z" fill="#1b2a3a" />
+    <rect x="35" y="25.5" width="7" height="1.6" rx="0.8" fill="#1c1c20" />
+    <circle cx="14" cy="33" r="4" fill="#151518" />
+    <circle cx="14" cy="33" r="1.8" fill="#a4a8ae" />
+    <circle cx="35" cy="33" r="4" fill="#151518" />
+    <circle cx="35" cy="33" r="1.8" fill="#a4a8ae" />
+    <circle cx="24" cy="28.5" r="2.2" fill="#f4f2ee" />
+  </>
+)
+
 glyphs.dogfight = (url, id) => (
   <>
     <defs>
