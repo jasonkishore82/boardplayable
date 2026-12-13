@@ -4,7 +4,6 @@ import { useAuth } from '../../auth/AuthProvider'
 import { Avatar } from '../../components/Avatar'
 import { CATEGORIES, GAMES, formatPlayers, getGame, type CategoryId, type Game } from '../../games/catalog'
 import { GameGlyph } from '../../games/GameGlyph'
-import { useBackdrop } from '../../lib/backdrop'
 import { useGameHistory, type PlayedGame } from '../../lib/gameHistory'
 import { social } from '../../lib/social'
 import { useFriendLists } from '../friends/useFriendLists'
@@ -26,9 +25,6 @@ const categoryLabel = (id: CategoryId) => CATEGORIES.find((c) => c.id === id)?.l
 export function GamesPage() {
   const { user } = useAuth()
   const history = useGameHistory(user?.id)
-  // This page has its own flat background. A photo the player chose in Profile still shows, under a veil;
-  // the default animated aurora is too loud behind panels of information, so it is covered.
-  const photo = !!useBackdrop().src
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<CategoryId | 'all'>('all')
   const [selectedId, setSelectedId] = useState<string | undefined>(GAMES.find((g) => g.status === 'available')?.id)
@@ -52,7 +48,7 @@ export function GamesPage() {
   }
 
   return (
-    <div className={styles.page} data-home="" data-photo={photo ? '' : undefined}>
+    <div className={styles.page} data-home="">
       <h1 className="visually-hidden">Games</h1>
 
       <div className={styles.main}>
@@ -292,24 +288,20 @@ function Record({ game, history }: { game: Game; history: PlayedGame[] }) {
   return (
     <section className={styles.panel} aria-label={`Your ${game.name} record`}>
       <h2 className={styles.panelTitle}>Your {game.name} record</h2>
-      {mine.length === 0 ? (
-        <p className={styles.panelEmpty}>No games played.</p>
-      ) : (
-        <dl className={styles.record}>
-          <div>
-            <dt>Won</dt>
-            <dd>{count('won')}</dd>
-          </div>
-          <div>
-            <dt>Lost</dt>
-            <dd>{count('lost')}</dd>
-          </div>
-          <div>
-            <dt>Drawn</dt>
-            <dd>{count('draw')}</dd>
-          </div>
-        </dl>
-      )}
+      <dl className={styles.record}>
+        <div>
+          <dt>Won</dt>
+          <dd>{count('won')}</dd>
+        </div>
+        <div>
+          <dt>Lost</dt>
+          <dd>{count('lost')}</dd>
+        </div>
+        <div>
+          <dt>Drawn</dt>
+          <dd>{count('draw')}</dd>
+        </div>
+      </dl>
     </section>
   )
 }
@@ -341,7 +333,7 @@ function Friends() {
         <ul className={styles.friends}>
           {friends.map((f) => (
             <li key={f.friendshipId}>
-              <Avatar name={f.username} size={42} />
+              <Avatar name={f.username} size={48} />
               <span className={styles.friendName}>{f.username}</span>
               <Link to="/friends" className={styles.friendBtn}>
                 Chat

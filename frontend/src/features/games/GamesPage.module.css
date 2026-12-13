@@ -6,27 +6,13 @@
   --play-hover: #c40f36;
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-columns: minmax(0, 1fr) 340px;
   align-items: start;
   gap: var(--space-5);
   width: 100%;
   min-height: calc(100dvh - var(--topbar-height));
   padding: var(--space-5) var(--space-5) var(--space-7);
   color: var(--text);
-}
-
-/* The page's own flat background. It covers the app's backdrop; a photo chosen in Profile still shows faintly. */
-.page::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  background: var(--bg);
-  pointer-events: none;
-}
-
-.page[data-photo]::before {
-  background: color-mix(in srgb, var(--bg) 90%, transparent);
 }
 
 .main {
@@ -418,17 +404,22 @@
 
 /* ---------- Side column ---------- */
 
+/* It stays in view while the games scroll, and fills the window's height: the record takes what it needs and the
+   friends get the rest, their list scrolling inside. */
 .side {
   position: sticky;
   top: calc(var(--topbar-height) + var(--space-5));
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   gap: var(--space-4);
+  /* the page's own top and bottom padding, so it never meets the page's end and gets pushed up */
+  height: calc(100dvh - var(--topbar-height) - var(--space-5) - var(--space-7));
   min-width: 0;
 }
 
 .panel {
-  padding: var(--space-4);
+  padding: var(--space-5);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -442,7 +433,7 @@
 
 .panelTitle {
   color: var(--text);
-  font-size: 15px;
+  font-size: 17px;
 }
 
 .panelEmpty {
@@ -458,7 +449,7 @@
 .record {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  margin: var(--space-3) 0 0;
+  margin: var(--space-4) 0 0;
 }
 
 .record div {
@@ -468,12 +459,13 @@
 
 .record dt {
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .record dd {
   margin: 0;
-  font-size: 26px;
+  font-family: var(--font-brand);
+  font-size: 36px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
@@ -495,9 +487,16 @@
   text-decoration: none;
 }
 
+.friendsPanel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
 /* A long list scrolls inside the panel. */
 .friends {
-  max-height: 380px;
+  flex: 1;
+  min-height: 0;
   margin: var(--space-3) 0 0;
   padding: 0;
   overflow-y: auto;
@@ -508,7 +507,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: 6px 0;
+  padding: var(--space-2) 0;
 }
 
 .friendName {
@@ -544,7 +543,13 @@
   .side {
     position: static;
     grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+    grid-template-rows: none;
     align-items: start;
+    height: auto;
+  }
+
+  .friends {
+    max-height: 380px;
   }
 }
 
