@@ -1,12 +1,11 @@
-/* The Games page: a main column (search, banner, all games, recently played) and a side column (your record and your
-   friends). Flat surfaces from the app's own tokens, so it follows the light and dark themes. Red means Play and
+/* The Games page: one column (search, banner, all games, recently played). Flat surfaces from the app's own tokens, so it follows the light and dark themes. Red means Play and
    nothing else. --c1 / --c2 are a game's cover colours (covers.ts), used where it has no screenshot yet. */
 .page {
   --play: #e3123f;
   --play-hover: #c40f36;
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: var(--space-5);
   width: 100%;
@@ -431,40 +430,6 @@
   color: var(--text);
 }
 
-/* ---------- Side column ---------- */
-
-/* It stays in view while the games scroll, and fills the window's height: the record takes what it needs and the
-   friends get the rest, their list scrolling inside. */
-.side {
-  position: sticky;
-  top: calc(var(--topbar-height) + var(--space-5));
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
-  gap: var(--space-4);
-  /* the page's own top and bottom padding, so it never meets the page's end and gets pushed up */
-  height: calc(100dvh - var(--topbar-height) - var(--space-5) - var(--space-7));
-  min-width: 0;
-}
-
-.panel {
-  padding: var(--space-5);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-
-.panelHead {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-}
-
-.panelTitle {
-  color: var(--text);
-  font-size: 17px;
-}
-
 .panelEmpty {
   margin-top: var(--space-2);
   color: var(--text-muted);
@@ -475,112 +440,7 @@
   margin-top: 0;
 }
 
-.record {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  margin: var(--space-4) 0 0;
-}
-
-.record div {
-  display: flex;
-  flex-direction: column-reverse; /* the number above its label */
-}
-
-.record dt {
-  color: var(--text-muted);
-  font-size: 14px;
-}
-
-.record dd {
-  margin: 0;
-  font-family: var(--font-brand);
-  font-size: 36px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.2;
-}
-
-.seeAll {
-  font-size: 14px;
-  text-underline-offset: 3px;
-}
-
-.requests {
-  display: block;
-  margin-top: var(--space-3);
-  padding: 8px 12px;
-  background: var(--overlay-strong);
-  border-radius: var(--radius-sm);
-  font-size: 14px;
-  font-weight: 500;
-  text-decoration: none;
-}
-
-.friendsPanel {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-/* A long list scrolls inside the panel. */
-.friends {
-  flex: 1;
-  min-height: 0;
-  margin: var(--space-3) 0 0;
-  padding: 0;
-  overflow-y: auto;
-  list-style: none;
-}
-
-.friends li {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-2) 0;
-}
-
-.friendName {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.friendBtn {
-  padding: 6px 12px;
-  background: var(--overlay-strong);
-  border-radius: var(--radius-sm);
-  font-size: 14px;
-  font-weight: 500;
-  text-decoration: none;
-}
-
-.friendBtn:hover {
-  background: var(--border-strong);
-}
-
 /* ---------- Smaller screens ---------- */
-
-@media (max-width: 1099px) {
-  .page {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  /* the side column moves under the games, its panels side by side when there is room */
-  .side {
-    position: static;
-    grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
-    grid-template-rows: none;
-    align-items: start;
-    height: auto;
-  }
-
-  .friends {
-    max-height: 380px;
-  }
-}
 
 @media (max-width: 719px) {
   .page {

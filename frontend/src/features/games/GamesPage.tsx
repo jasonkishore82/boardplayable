@@ -1,20 +1,16 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthProvider'
-import { Avatar } from '../../components/Avatar'
 import { CATEGORIES, GAMES, formatPlayers, getGame, type CategoryId, type Game } from '../../games/catalog'
 import { GameGlyph } from '../../games/GameGlyph'
 import { useGameHistory, type PlayedGame } from '../../lib/gameHistory'
-import { social } from '../../lib/social'
 import { WalletLink } from '../../shell/WalletLink'
-import { useFriendLists } from '../friends/useFriendLists'
 import { coverShot, coverStyle } from './covers'
 import styles from './GamesPage.module.css'
 
 // The Games home screen. The main column has a search box and category buttons, a large banner for the selected game
-// (the arrows step through the list), the games you can play now, and the games you finished recently. The side column
-// shows your record in the selected game and lists your friends. Everything comes from the catalog, this device's game history and the
-// friends list; nothing is made up.
+// (the arrows step through the list), the games you can play now, and the games you finished recently. Everything comes from the catalog and this
+// device's game history; nothing is made up.
 
 /** Only games that can be played now. Coming-soon games, showcased or not, stay hidden until they ship. */
 const LISTED = GAMES.filter((g) => g.status === 'available')
@@ -88,11 +84,6 @@ export function GamesPage() {
 
         <Recent history={history} onSelect={setSelectedId} />
       </div>
-
-      <aside className={styles.side} aria-label="Selected game and friends">
-        {selected && <Record game={selected} history={history} />}
-        {social && <Friends />}
-      </aside>
     </div>
   )
 }
@@ -274,74 +265,6 @@ function Recent({ history, onSelect }: { history: PlayedGame[]; onSelect: (id: s
               </li>
             )
           })}
-        </ul>
-      )}
-    </section>
-  )
-}
-
-/* ---------------- Side column ---------------- */
-
-function Record({ game, history }: { game: Game; history: PlayedGame[] }) {
-  // Solo games have no opponent, so there are no wins to count.
-  if (game.players?.max === 1) return null
-  const mine = history.filter((h) => h.gameId === game.id)
-  const count = (result: PlayedGame['result']) => mine.filter((h) => h.result === result).length
-  return (
-    <section className={styles.panel} aria-label={`Your ${game.name} record`}>
-      <h2 className={styles.panelTitle}>Your {game.name} record</h2>
-      <dl className={styles.record}>
-        <div>
-          <dt>Won</dt>
-          <dd>{count('won')}</dd>
-        </div>
-        <div>
-          <dt>Lost</dt>
-          <dd>{count('lost')}</dd>
-        </div>
-        <div>
-          <dt>Drawn</dt>
-          <dd>{count('draw')}</dd>
-        </div>
-      </dl>
-    </section>
-  )
-}
-
-function Friends() {
-  const { lists, error } = useFriendLists()
-  const friends = lists?.friends ?? []
-  const waiting = lists?.incoming.length ?? 0
-  return (
-    <section className={[styles.panel, styles.friendsPanel].join(' ')} aria-label="Friends">
-      <header className={styles.panelHead}>
-        <h2 className={styles.panelTitle}>Friends</h2>
-        <Link to="/friends" className={styles.seeAll}>
-          See all
-        </Link>
-      </header>
-      {waiting > 0 && (
-        <Link to="/friends" className={styles.requests}>
-          {waiting} friend request{waiting === 1 ? '' : 's'} waiting
-        </Link>
-      )}
-      {error ? (
-        <p className={styles.panelEmpty}>{error}</p>
-      ) : !lists ? (
-        <p className={styles.panelEmpty}>Loading…</p>
-      ) : friends.length === 0 ? (
-        <p className={styles.panelEmpty}>No friends yet. You can add people by username on the Friends page.</p>
-      ) : (
-        <ul className={styles.friends}>
-          {friends.map((f) => (
-            <li key={f.friendshipId}>
-              <Avatar name={f.username} size={48} />
-              <span className={styles.friendName}>{f.username}</span>
-              <Link to="/friends" className={styles.friendBtn}>
-                Chat
-              </Link>
-            </li>
-          ))}
         </ul>
       )}
     </section>
