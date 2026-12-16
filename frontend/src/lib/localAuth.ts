@@ -86,9 +86,10 @@ export const localAuth: AuthBackend = {
   },
 
   async sendCode(email) {
+    // Only called after the age check has passed (AuthPage); the API refuses a sign-up code without it.
     const res = await request<{ sent: boolean; dev_code?: string }>('/v1/local/otp/send', {
       method: 'POST',
-      body: JSON.stringify({ email }),
+      body: JSON.stringify({ email, age_confirmed: true }),
     })
     return { devCode: res.dev_code }
   },
@@ -124,11 +125,16 @@ export const localAuth: AuthBackend = {
     return { played: stats.played, won: stats.won, chessRating: stats.chess_rating ?? null }
   },
 
-  async requestPasswordReset() {
-    throw new ApiError(501, 'Password reset by email isn’t available in local mode.')
+  async requestPasswordReset(email) {
+    const res = await request<{ sent: boolean; dev_code?: string }>('/v1/local/password/reset/send', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    })
+    return { devCode: res.dev_code }
   },
 
-  async setPassword(password) {
-    await request('/v1/local/password', { method: 'POST', body: JSON.stringify({ password }) }, token())
+  async resetPassword(email, code, password) {
+    await request('/v1/local/password/reset/confirm', { method: 'POST', body: JSON.stringify({ email, code, password }) })
+    save(fromPayload(await request<Payload>('/v1/local/signin', { method: 'POST', body: JSON.stringify({ email, password }) })))
   },
 }

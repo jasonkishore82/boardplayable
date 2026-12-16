@@ -1,5 +1,5 @@
-import '@fontsource-variable/playwrite-hu'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import {
   friendlyApiError,
   friendlyAuthError,
@@ -13,23 +13,28 @@ import {
 } from '../../auth/validation'
 import { Button } from '../../components/Button'
 import { TextField } from '../../components/TextField'
-import { Monogram } from '../../components/Monogram'
+import { BrandMark } from '../../components/BrandMark'
 import { Wordmark } from '../../components/Wordmark'
+import { ageGatePassed, readAgeGate } from '../../lib/ageGate'
 import { authBackend } from '../../lib/auth'
 import { env } from '../../lib/env'
 import { ApiError } from '../../lib/http'
+import { LegalFooter } from '../legal/LegalPage'
+import { AgeGate } from './AgeGate'
 import styles from './AuthPage.module.css'
 
 
-type Mode = 'sign-in' | 'sign-up' | 'reset' | 'verify'
+// reset: forgot password, enter the email. reset-code: enter the emailed code and a new password.
+type Mode = 'sign-in' | 'sign-up' | 'reset' | 'reset-code' | 'verify'
 
 const RESEND_SECONDS = 30
 
 const COPY: Record<Mode, { title: string; lede: string; submit: string }> = {
-  'sign-in': { title: 'Sign in', lede: 'Sign in to play.', submit: 'Sign in' },
-  'sign-up': { title: 'Create account', lede: 'Start with your email. We’ll send a code to confirm it.', submit: 'Send code' },
+  'sign-in': { title: 'Sign in', lede: '', submit: 'Sign in' },
+  'sign-up': { title: 'Create account', lede: 'We’ll email you a 6-digit code to confirm your address.', submit: 'Send code' },
   verify: { title: 'Check your email', lede: '', submit: 'Confirm email' },
-  reset: { title: 'Reset password', lede: 'We’ll email you a link to choose a new one.', submit: 'Send link' },
+  reset: { title: 'Reset password', lede: 'We’ll email you a 6-digit code so you can choose a new password.', submit: 'Send code' },
+  'reset-code': { title: 'Choose a new password', lede: '', submit: 'Save password' },
 }
 
 export function AuthPage() {
@@ -41,6 +46,8 @@ export function AuthPage() {
   const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(false)
   const [cooldown, setCooldown] = useState(0)
+  // What the player asked to do while the age check is on screen: nothing (no check), make an account, or play as guest.
+  const [ageCheck, setAgeCheck] = useState<'sign-up' | 'guest' | null>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const lastMode = useRef(mode)
   const wide = useMediaQuery('(min-width: 960px)')
@@ -50,9 +57,11 @@ export function AuthPage() {
       ? ['email']
       : mode === 'reset'
         ? ['email']
-        : mode === 'verify'
-          ? ['code']
-          : ['email', 'password']
+        : mode === 'reset-code'
+          ? ['code', 'password']
+          : mode === 'verify'
+            ? ['code']
+            : ['email', 'password']
 
   // Counts down the "Send a new code" button.
   useEffect(() => {
@@ -79,7 +88,8 @@ export function AuthPage() {
     if (field === 'email') return validateEmail(value)
     if (field === 'username') return validateUsername(value)
     if (field === 'code') return validateCode(value)
-    return validatePassword(value, mode === 'sign-up' ? 'sign-up' : 'sign-in')
+    // A new password (reset) follows the sign-up rules; signing in only needs something typed.
+    return validatePassword(value, mode === 'sign-in' ? 'sign-in' : 'sign-up')
   }
 
   function update(field: Field, value: string) {
@@ -105,17 +115,18 @@ export function AuthPage() {
     setValues((v) => ({ ...v, password: '', code: '' }))
   }
 
-  function startVerification(email: string, message: string) {
-    switchMode('verify')
+  function startVerification(email: string, message: string, next: Mode = 'verify') {
+    switchMode(next)
     setNotice(message)
     setCooldown(RESEND_SECONDS)
     setValues((v) => ({ ...v, email }))
   }
 
-  // Asks the API to email a 6-digit code. In local mode it also hands the code back, shown on screen.
-  async function sendCode(email: string): Promise<string | undefined> {
+  // Asks the API to email a 6-digit code: a sign-up code, or a password-reset code. In local mode it also hands the
+  // code back, shown on screen.
+  async function sendCode(email: string, purpose: 'sign-up' | 'reset' = 'sign-up'): Promise<string | undefined> {
     if (!authBackend) return undefined
-    const { devCode } = await authBackend.sendCode(email)
+    const { devCode } = purpose === 'reset' ? await authBackend.requestPasswordReset(email) : await authBackend.sendCode(email)
     return devCode
   }
 
@@ -133,17 +144,28 @@ export function AuthPage() {
     const email = values.email.trim()
     let devCode: string | undefined
     try {
-      devCode = await sendCode(email)
+      devCode = await sendCode(email, mode === 'reset-code' ? 'reset' : 'sign-up')
     } catch (error) {
       setFormError(describe(error))
       return
     }
     setCooldown(RESEND_SECONDS)
-    setNotice(`A new code is on its way to ${email}.${devHint(devCode)}`)
+    setNotice(`We sent a new code to ${email}.${devHint(devCode)}`)
+  }
+
+  // No email is asked for and no profile (guest or account) is made until the player has passed the age check.
+  function afterAgeCheck(action: 'sign-up' | 'guest') {
+    if (!ageGatePassed()) {
+      setAgeCheck(action)
+      return
+    }
+    setAgeCheck(null)
+    if (action === 'sign-up') switchMode('sign-up')
+    else void playAsGuest()
   }
 
   async function playAsGuest() {
-    if (!authBackend) return
+    if (!authBackend || !ageGatePassed()) return
     setLoading(true)
     setFormError('')
     try {
@@ -188,15 +210,23 @@ export function AuthPage() {
         }
         // AuthProvider picks up the session and the router sends the user to Games.
       } else if (mode === 'sign-up') {
+        if (!ageGatePassed()) {
+          setAgeCheck('sign-up')
+          return
+        }
         // Step 1: confirm the email. The API emails a 6-digit code and creates the user once it is entered.
         const devCode = await sendCode(email)
         startVerification(email, `We sent a 6-digit code to ${email}.${devHint(devCode)}`)
       } else if (mode === 'verify') {
         await authBackend.verifyCode(email, values.code)
         // Step 2 done. The session is set, and the router sends a new user on to choose a username and password.
+      } else if (mode === 'reset') {
+        // Forgot password, step 1. The answer is the same whether or not the email has an account.
+        const devCode = await sendCode(email, 'reset')
+        startVerification(email, `If ${email} has an account, we’ve sent it a 6-digit code.${devHint(devCode)}`, 'reset-code')
       } else {
-        await authBackend.requestPasswordReset(email)
-        setNotice(`If ${email} has an account, a reset link is on its way.`)
+        // Step 2: the code and the new password. This saves it and signs in, and the router goes on to Games.
+        await authBackend.resetPassword(email, values.code, values.password)
       }
     } catch (error) {
       setFormError(describe(error))
@@ -211,10 +241,8 @@ export function AuthPage() {
     <div className={styles.page}>
       {wide && (
         <aside className={styles.stage} aria-hidden="true">
-          <Monogram size={440} className={styles.bigLogo} />
-          <p className={styles.stageName}>
-            <span className={styles.stageBoard}>Board</span> <span className={styles.stageDrop}>Playable</span>
-          </p>
+          <BrandMark size={200} />
+          <p className={styles.stageName}>BoardPlayable</p>
         </aside>
       )}
 
@@ -226,17 +254,27 @@ export function AuthPage() {
         )}
 
         <div className={styles.formWrap}>
+          {ageCheck ? (
+            <AgeGate
+              blocked={readAgeGate()?.passed === false}
+              onPass={() => afterAgeCheck(ageCheck)}
+              onBack={() => setAgeCheck(null)}
+            />
+          ) : (
+          <>
           <h1 ref={headingRef} tabIndex={-1} className={styles.title}>
             {copy.title}
           </h1>
-          <p className={styles.lede}>
-            {mode === 'verify'
-              ? `We sent a 6-digit code to ${values.email.trim()}. Enter it to continue.`
-              : copy.lede}
-          </p>
+          {copy.lede && <p className={styles.lede}>{copy.lede}</p>}
+          {mode === 'sign-up' && (
+            <p className={styles.lede}>
+              By creating an account you agree to our <Link to="/terms">Terms</Link> and{' '}
+              <Link to="/privacy">Privacy Policy</Link>. We use your email only to sign you in and keep your progress.
+            </p>
+          )}
 
           <form className={styles.form} onSubmit={submit} noValidate key={mode}>
-            {mode !== 'verify' && (
+            {mode !== 'verify' && mode !== 'reset-code' && (
               <TextField
                 id="auth-email"
                 label={loginByName ? 'Email or username' : 'Email'}
@@ -251,7 +289,7 @@ export function AuthPage() {
               />
             )}
 
-            {mode === 'verify' && (
+            {(mode === 'verify' || mode === 'reset-code') && (
               <TextField
                 id="auth-code"
                 label="6-digit code"
@@ -265,7 +303,7 @@ export function AuthPage() {
                 onChange={(e) => update('code', e.target.value)}
                 onBlur={() => blur('code')}
                 error={errors.code}
-                hint="Codes expire after an hour."
+                hint="Codes expire after 10 minutes."
                 trailing={
                   <Button
                     type="button"
@@ -280,13 +318,14 @@ export function AuthPage() {
               />
             )}
 
-            {mode === 'sign-in' && (
+            {(mode === 'sign-in' || mode === 'reset-code') && (
               <TextField
                 id="auth-password"
-                label="Password"
+                label={mode === 'reset-code' ? 'New password' : 'Password'}
                 type="password"
                 name="password"
-                autoComplete="current-password"
+                autoComplete={mode === 'reset-code' ? 'new-password' : 'current-password'}
+                hint={mode === 'reset-code' ? 'At least 8 characters.' : undefined}
                 value={values.password}
                 onChange={(e) => update('password', e.target.value)}
                 onBlur={() => blur('password')}
@@ -317,38 +356,40 @@ export function AuthPage() {
 
           {(mode === 'sign-in' || mode === 'sign-up') && (
             <div className={styles.guest}>
-              <p className={styles.guestOr}>or</p>
-              <Button type="button" variant="secondary" block loading={loading} onClick={playAsGuest}>
+              <Button type="button" variant="secondary" block loading={loading} onClick={() => afterAgeCheck('guest')}>
                 Play as guest
               </Button>
-              <p className={styles.guestNote}>No email needed. A guest profile is temporary.</p>
+              <p className={styles.guestNote}>No email needed, but you can’t sign back in to a guest profile later.</p>
             </div>
           )}
 
           <p className={styles.switch}>
-            {mode === 'verify' ? (
+            {mode === 'verify' || mode === 'reset-code' ? (
               <>
                 Wrong email?{' '}
-                <Button type="button" variant="quiet" onClick={() => switchMode('sign-up')}>
+                <Button type="button" variant="quiet" onClick={() => switchMode(mode === 'verify' ? 'sign-up' : 'reset')}>
                   Start over
                 </Button>
               </>
             ) : mode === 'sign-in' ? (
               <>
-                New here?{' '}
-                <Button type="button" variant="quiet" onClick={() => switchMode('sign-up')}>
+                No account?{' '}
+                <Button type="button" variant="quiet" onClick={() => afterAgeCheck('sign-up')}>
                   Create account
                 </Button>
               </>
             ) : (
               <>
-                {mode === 'sign-up' ? 'Already have an account?' : 'Remembered it?'}{' '}
+                {mode === 'sign-up' && 'Already have an account? '}
                 <Button type="button" variant="quiet" onClick={() => switchMode('sign-in')}>
-                  Sign in
+                  {mode === 'sign-up' ? 'Sign in' : 'Back to sign in'}
                 </Button>
               </>
             )}
           </p>
+          </>
+          )}
+          <LegalFooter />
         </div>
       </main>
 

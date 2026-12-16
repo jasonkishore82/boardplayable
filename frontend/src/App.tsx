@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthProvider'
+import { ConsentBanner } from './components/ConsentBanner'
 import { RedirectIfAuthed, RequireAuth } from './auth/RequireAuth'
 import { AssetsBuildPage } from './features/assets/AssetsBuildPage'
 import { BankPage } from './features/bank/BankPage'
@@ -11,7 +12,7 @@ import { ProfilePage } from './features/profile/ProfilePage'
 import { missingEnv } from './lib/env'
 import { AuthPage } from './pages/auth/AuthPage'
 import { FinishSignUpPage } from './pages/auth/FinishSignUpPage'
-import { ResetPasswordPage } from './pages/auth/ResetPasswordPage'
+import { LegalPage } from './pages/legal/LegalPage'
 import { SetupNotice } from './pages/SetupNotice'
 import { AppShell } from './shell/AppShell'
 
@@ -24,8 +25,9 @@ export function App() {
         <Route element={<RedirectIfAuthed />}>
           <Route path="/sign-in" element={<AuthPage />} />
         </Route>
-        <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/finish-signup" element={<FinishSignUpPage />} />
+        <Route path="/privacy" element={<LegalPage kind="privacy" />} />
+        <Route path="/terms" element={<LegalPage kind="terms" />} />
 
         <Route element={<RequireAuth />}>
           <Route element={<AppShell />}>
@@ -41,6 +43,7 @@ export function App() {
 
         <Route path="*" element={<Navigate to="/games" replace />} />
       </Routes>
+      <ConsentBanner />
     </AuthProvider>
   )
 }

@@ -1,0 +1,63 @@
+.page {
+  min-height: 100dvh;
+  padding: var(--space-5);
+  background: var(--surface);
+}
+
+.brand {
+  height: 32px;
+  display: flex;
+  align-items: center;
+}
+
+.body {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: var(--space-6) 0;
+}
+
+.doc h1 {
+  font-family: var(--font-brand);
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.doc h2 {
+  margin-top: var(--space-6);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.doc p,
+.doc ul {
+  margin-top: var(--space-3);
+  line-height: 1.6;
+}
+
+.doc ul {
+  padding-left: var(--space-5);
+}
+
+.doc li + li {
+  margin-top: var(--space-2);
+}
+
+.doc a,
+.footer a {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.updated {
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.footer {
+  margin-top: var(--space-7);
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}

@@ -32,8 +32,15 @@ export function removeProfilePicture(userId: string): void {
   notify()
 }
 
-/** Crops a picture file to a centred square, shrinks it to 256 pixels and returns it as a JPEG data URL. */
+// Only ordinary picture files, and nothing huge. (The picture never leaves this device; this keeps out files that
+// aren't pictures, such as SVG with scripts, and very large files.)
+export const PICTURE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+export const PICTURE_MAX_BYTES = 10 * 1024 * 1024
+
+/** Crops a picture file to a centred square, shrinks it to 256 pixels and returns it as a JPEG data URL. Throws for a
+ *  file that isn't a JPEG, PNG, WebP or GIF, or is over 10 MB. */
 export async function squarePictureToDataUrl(file: File): Promise<string> {
+  if (!PICTURE_TYPES.includes(file.type) || file.size > PICTURE_MAX_BYTES) throw new Error('Unsupported picture')
   const bitmap = await createImageBitmap(file)
   const side = Math.min(bitmap.width, bitmap.height)
   const canvas = document.createElement('canvas')

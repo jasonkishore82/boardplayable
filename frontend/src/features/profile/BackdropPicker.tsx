@@ -9,6 +9,7 @@ import {
   setCustomBackdrop,
   useBackdrop,
 } from '../../lib/backdrop'
+import { PICTURE_TYPES } from '../../lib/profilePicture'
 import styles from './BackdropPicker.module.css'
 
 // Chooses the picture behind the app's pages: one of the built-in ones, none, or a picture of your own.
@@ -41,7 +42,7 @@ export function BackdropPicker() {
   return (
     <div className={styles.picker}>
       <p className={styles.note}>
-        The picture behind every page. It is saved on this device.
+        The picture behind your pages. It’s saved on this device only.
       </p>
       <ul className={styles.options}>
         {options.map((option) => (
@@ -68,11 +69,11 @@ export function BackdropPicker() {
           {backdrop.custom ? 'Replace your picture' : 'Upload a picture'}
         </Button>
         {backdrop.custom && (
-          <Button variant="quiet" onClick={removeCustomBackdrop}>
+          <Button variant="quiet" className={styles.remove} onClick={removeCustomBackdrop}>
             Remove your picture
           </Button>
         )}
-        <input ref={file} type="file" accept="image/*" hidden onChange={upload} />
+        <input ref={file} type="file" accept={PICTURE_TYPES.join(',')} hidden onChange={upload} />
       </div>
       {error && (
         <p className={styles.error} role="alert">

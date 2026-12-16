@@ -22,7 +22,9 @@ from ..local.db import now_iso, session
 from ..local.gateway import SqliteGateway, get_local_gateway
 from ..local.passwords import hash_password, verify_password
 from ..otp import check_code, issue_code
-from .otp import SendBody, VerifyBody, clean_email
+from ..otp import BAD_CODE
+from ..ratelimit import check_limit, send_limit
+from .otp import ResetBody, SendBody, SignUpSendBody, VerifyBody, clean_email, require_age
 
 router = APIRouter(prefix="/v1/local", tags=["local mode"])
 
@@ -40,10 +42,6 @@ class CompleteBody(BaseModel):
 class SignInBody(BaseModel):
     email: str = Field(max_length=254)
     password: str = Field(max_length=128)
-
-
-class PasswordBody(BaseModel):
-    password: str = Field(min_length=8, max_length=128)
 
 
 def session_payload(settings: Settings, conn: sqlite3.Connection, user_id: str) -> dict[str, Any]:
@@ -79,14 +77,15 @@ def session_payload(settings: Settings, conn: sqlite3.Connection, user_id: str) 
     }
 
 
-@router.post("/otp/send")
-async def send_code(body: SendBody, gateway: SqliteGateway = Depends(get_local_gateway)) -> dict[str, Any]:
+@router.post("/otp/send", dependencies=[Depends(send_limit)])
+async def send_code(body: SignUpSendBody, gateway: SqliteGateway = Depends(get_local_gateway)) -> dict[str, Any]:
+    require_age(body)
     code = await issue_code(gateway, clean_email(body.email))
     # Local mode only: hand the code back so it can be shown on screen without an inbox.
     return {"sent": True, "dev_code": code}
 
 
-@router.post("/otp/verify")
+@router.post("/otp/verify", dependencies=[Depends(check_limit)])
 async def verify_code(
     body: VerifyBody,
     gateway: SqliteGateway = Depends(get_local_gateway),
@@ -143,7 +142,7 @@ def complete_signup(
         return session_payload(settings, conn, user.id)
 
 
-@router.post("/signin")
+@router.post("/signin", dependencies=[Depends(check_limit)])
 def sign_in(body: SignInBody, settings: Settings = Depends(get_settings)) -> dict[str, Any]:
     login = body.email.strip().lower()
     with session(settings.local_db_path) as conn:
@@ -168,19 +167,43 @@ def get_session(user: User = Depends(current_user), settings: Settings = Depends
         return session_payload(settings, conn, user.id)
 
 
-@router.post("/password")
-def set_password(
-    body: PasswordBody, user: User = Depends(current_user), settings: Settings = Depends(get_settings)
-) -> dict[str, bool]:
+@router.post("/password/reset/send", dependencies=[Depends(send_limit)])
+async def send_reset_code(
+    body: SendBody, gateway: SqliteGateway = Depends(get_local_gateway), settings: Settings = Depends(get_settings)
+) -> dict[str, Any]:
+    email = clean_email(body.email)
     with session(settings.local_db_path) as conn:
-        conn.execute("update users set password_hash = ? where id = ?", (hash_password(body.password), user.id))
-    return {"ok": True}
+        known = conn.execute("select 1 from users where email = ?", (email,)).fetchone()
+    if not known:
+        return {"sent": True}  # same answer as for a real account
+    code = await issue_code(gateway, email, "reset")
+    # Local mode only: hand the code back so it can be shown on screen without an inbox.
+    return {"sent": True, "dev_code": code}
+
+
+@router.post("/password/reset/confirm", dependencies=[Depends(check_limit)])
+async def reset_password(
+    body: ResetBody, gateway: SqliteGateway = Depends(get_local_gateway), settings: Settings = Depends(get_settings)
+) -> dict[str, bool]:
+    email = clean_email(body.email)
+    await check_code(gateway, email, body.code, "reset")
+    with session(settings.local_db_path) as conn:
+        done = conn.execute(
+            "update users set password_hash = ? where email = ?", (hash_password(body.password), email)
+        ).rowcount
+    if not done:
+        raise HTTPException(400, BAD_CODE)
+    return {"reset": True}
 
 
 @router.delete("/account")
 def delete_account(user: User = Depends(current_user), settings: Settings = Depends(get_settings)) -> dict[str, bool]:
     with session(settings.local_db_path) as conn:
-        # Profile, friendships, invites and stats go with it (on delete cascade).
+        # Profile, friendships, invites, messages, stats and BPT go with it (on delete cascade). Sign-up and reset codes
+        # are kept by email, not by user, so remove those too: nothing with the email is left behind.
+        row = conn.execute("select email from users where id = ?", (user.id,)).fetchone()
+        if row:
+            conn.execute("delete from email_otps where email in (?, ?)", (row["email"], f"reset:{row['email']}"))
         conn.execute("delete from users where id = ?", (user.id,))
     return {"ok": True}
 

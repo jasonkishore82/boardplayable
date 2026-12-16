@@ -34,9 +34,7 @@ export const supabaseAuth: AuthBackend = {
   },
 
   onChange(callback) {
-    const { data } = client().auth.onAuthStateChange((event, next) =>
-      callback(toSession(next), event === 'PASSWORD_RECOVERY' ? 'PASSWORD_RECOVERY' : undefined),
-    )
+    const { data } = client().auth.onAuthStateChange((_event, next) => callback(toSession(next)))
     return () => data.subscription.unsubscribe()
   },
 
@@ -66,7 +64,8 @@ export const supabaseAuth: AuthBackend = {
   },
 
   async sendCode(email) {
-    await request('/v1/otp/send', { method: 'POST', body: JSON.stringify({ email }) })
+    // Only called after the age check has passed (AuthPage); the API refuses a sign-up code without it.
+    await request('/v1/otp/send', { method: 'POST', body: JSON.stringify({ email, age_confirmed: true }) })
     return {}
   },
 
@@ -118,15 +117,15 @@ export const supabaseAuth: AuthBackend = {
     }
   },
 
+  // Forgot password: our API emails a 6-digit code, then checks it and saves the new password.
   async requestPasswordReset(email) {
-    const { error } = await client().auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/reset-password`,
-    })
-    if (error) throw error
+    await request('/v1/otp/reset/send', { method: 'POST', body: JSON.stringify({ email }) })
+    return {}
   },
 
-  async setPassword(password) {
-    const { error } = await client().auth.updateUser({ password })
+  async resetPassword(email, code, password) {
+    await request('/v1/otp/reset/confirm', { method: 'POST', body: JSON.stringify({ email, code, password }) })
+    const { error } = await client().auth.signInWithPassword({ email, password })
     if (error) throw error
   },
 }

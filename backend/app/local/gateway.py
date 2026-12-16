@@ -4,7 +4,7 @@ from typing import Any
 from fastapi import Depends
 
 from ..config import Settings, get_settings
-from ..otp import deliver_email, hash_code
+from ..otp import Purpose, deliver_email, hash_code
 from .db import session
 
 
@@ -40,14 +40,22 @@ class SqliteGateway:
         with session(self.path) as conn:
             conn.execute("delete from email_otps where email = ?", (email,))
 
-    async def send_email(self, email: str, code: str) -> None:
-        print(f"\n  [local mode] sign-up code for {email}: {code}\n", flush=True)
+    async def send_email(self, email: str, code: str, purpose: Purpose = "signup") -> None:
+        what = "sign-up" if purpose == "signup" else "password reset"
+        # The address is masked: email addresses are never written to logs.
+        print(f"\n  [local mode] {what} code for {mask_email(email)}: {code}\n", flush=True)
         # Optional: also send a real email when a Resend key is configured.
         if self.settings.resend_api_key:
             try:
-                await deliver_email(self.settings.resend_api_key, self.settings.resend_from_email, email, code)
+                await deliver_email(self.settings.resend_api_key, self.settings.resend_from_email, email, code, purpose)
             except Exception as exc:  # local testing should never fail because email failed
                 print(f"  [local mode] real email not sent: {exc}", flush=True)
+
+
+def mask_email(email: str) -> str:
+    """ada@example.com -> a***@example.com"""
+    name, _, domain = email.partition("@")
+    return f"{name[:1]}***@{domain}"
 
 
 def get_local_gateway(settings: Settings = Depends(get_settings)) -> SqliteGateway:

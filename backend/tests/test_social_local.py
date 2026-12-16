@@ -19,7 +19,7 @@ def client(tmp_path, monkeypatch):
 
 def make_user(client, name):
     email = f"{name}@example.com"
-    code = client.post("/v1/local/otp/send", json={"email": email}).json()["dev_code"]
+    code = client.post("/v1/local/otp/send", json={"email": email, "age_confirmed": True}).json()["dev_code"]
     first = client.post("/v1/local/otp/verify", json={"email": email, "code": code}).json()
     done = client.post(
         "/v1/local/signup/complete",
@@ -103,3 +103,45 @@ def test_declined_and_removed_friends_cannot_chat(client):
     client.post(f"/v1/local/friends/{fid}/respond", json={"accept": True}, headers=bob["h"])
     assert client.delete(f"/v1/local/friends/{fid}", headers=ada["h"]).status_code == 200
     assert client.post(f"/v1/local/messages/{bob['id']}", json={"body": "hi"}, headers=ada["h"]).status_code == 403
+
+
+def test_username_search_matches_as_you_type(client):
+    ada = make_user(client, "ada")
+    for name in ("bob", "bobby", "jimbob", "carol"):
+        make_user(client, name)
+    names = lambda q: [u["username"] for u in client.get("/v1/local/users/search", params={"q": q}, headers=ada["h"]).json()]
+
+    # Names starting with the text come first, shortest first; then names containing it.
+    assert names("bo") == ["bob", "bobby", "jimbob", "playbot"]
+    assert names("BOB") == ["bob", "bobby", "jimbob"]
+    assert names("ada") == []  # never yourself
+    assert names("") == [] and names("%") == []
+    # An underscore matches only an underscore, not any character.
+    make_user(client, "a_b")
+    make_user(client, "axb")
+    assert names("a_") == ["a_b"]
+
+
+def test_ticks_go_sent_then_delivered_then_read(client):
+    ada, bob = make_user(client, "ada"), make_user(client, "bob")
+    client.post("/v1/local/friends/request", json={"username": "bob"}, headers=ada["h"])
+    fid = client.get("/v1/local/friends", headers=bob["h"]).json()["incoming"][0]["friendship_id"]
+    client.post(f"/v1/local/friends/{fid}/respond", json={"accept": True}, headers=bob["h"])
+
+    sent = client.post(f"/v1/local/messages/{bob['id']}", json={"body": "hi bob"}, headers=ada["h"]).json()
+    assert sent["delivered_at"] is None and sent["read_at"] is None
+
+    # Bob's app loads his chats: delivered, and the chat row shows it as his one unread message.
+    row = next(f for f in client.get("/v1/local/friends", headers=bob["h"]).json()["friends"] if f["username"] == "ada")
+    assert row["unread"] == 1 and row["last"]["body"] == "hi bob"
+    mine = client.get(f"/v1/local/messages/{bob['id']}", headers=ada["h"]).json()[-1]
+    assert mine["delivered_at"] is not None and mine["read_at"] is None
+
+    # Bob opens the chat: read.
+    client.get(f"/v1/local/messages/{ada['id']}", headers=bob["h"])
+    mine = client.get(f"/v1/local/messages/{bob['id']}", headers=ada["h"]).json()[-1]
+    assert mine["read_at"] is not None
+    row = next(f for f in client.get("/v1/local/friends", headers=bob["h"]).json()["friends"] if f["username"] == "ada")
+    assert row["unread"] == 0
+    # Reading your own thread doesn't mark your own messages as read.
+    assert client.get(f"/v1/local/messages/{ada['id']}", headers=bob["h"]).json()[-1]["sender_id"] == ada["id"]

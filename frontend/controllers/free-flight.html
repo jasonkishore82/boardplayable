@@ -6,9 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="theme-color" content="#0b1020" />
 <title>Free Flight Controller</title>
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet" />
+<!-- No Google Fonts: it would send the player's IP address to Google. Orbitron is used if installed, else system-ui. -->
 <style>
   :root { --bg:#0b1020; --card:#131b30; --line:#26314d; --text:#eef2f8; --dim:#93a0b8; --ok:#3ecf8e; --warn:#f5a524; --bad:#f2555a; --acc:#ff7a45; --acc2:#ffb36b; }
   * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
@@ -225,7 +223,13 @@ function connect() {
     else if (m.type === 'calibrate') calibrate();
   };
 }
-const send = (m) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
+// Tilt is resent ~60 times a second, so when Wi-Fi stalls skip frames rather than queue them: a queue adds lag and
+// delays the pong the relay waits for. Buttons and other messages always go out.
+const send = (m) => {
+  if (!ws || ws.readyState !== 1) return;
+  if (m.type === 'tilt' && ws.bufferedAmount > 512) return;
+  ws.send(JSON.stringify(m));
+};
 
 function join(code) {
   code = String(code || '').trim().toUpperCase();

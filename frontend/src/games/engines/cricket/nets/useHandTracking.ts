@@ -6,9 +6,12 @@ import { useEffect, useRef, useState } from 'react'
 //
 // The webcam needs a secure page: http://localhost is fine, a LAN address over plain http is not.
 
-const VERSION = '1.2.3' // keep in step with @mediapipe/tasks-vision in package.json
-const WASM = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}/wasm`
-const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task'
+// Everything is served from this site, so turning on hand tracking sends nothing (not even the player's IP address) to a
+// third party: the WASM files come from the npm package (bundled by Vite), the model from public/models/.
+import wasmLoaderPath from '@mediapipe/tasks-vision/vision_wasm_internal.js?url'
+import wasmBinaryPath from '@mediapipe/tasks-vision/vision_wasm_internal.wasm?url'
+
+const MODEL = '/models/hand_landmarker.task'
 
 // the palm's centre: the wrist and the knuckles of the index, middle and little fingers
 export const PALM = [0, 5, 9, 17]
@@ -49,8 +52,8 @@ export function useHandTracking(enabled: boolean, onHand: (h: HandSample | null)
         await video.play()
 
         setStatus('Loading hand tracker…')
-        const { FilesetResolver, HandLandmarker } = await import('@mediapipe/tasks-vision')
-        const fileset = await FilesetResolver.forVisionTasks(WASM)
+        const { HandLandmarker } = await import('@mediapipe/tasks-vision')
+        const fileset = { wasmLoaderPath, wasmBinaryPath }
         const make = (delegate: 'GPU' | 'CPU') =>
           HandLandmarker.createFromOptions(fileset, { baseOptions: { modelAssetPath: MODEL, delegate }, runningMode: 'VIDEO', numHands: 2 })
         landmarker = await make('GPU').catch(() => make('CPU'))

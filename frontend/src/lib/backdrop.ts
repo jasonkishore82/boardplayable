@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { PICTURE_MAX_BYTES, PICTURE_TYPES } from './profilePicture'
 
 // The picture behind every page in the app (the app shell draws it). Chosen in Profile and remembered on this
 // device, like the theme.
@@ -81,6 +82,7 @@ export function removeCustomBackdrop(): void {
 
 /** Shrinks a picture file to at most 1920 pixels wide and returns it as a JPEG data URL, small enough to store. */
 export async function pictureToDataUrl(file: File): Promise<string> {
+  if (!PICTURE_TYPES.includes(file.type) || file.size > PICTURE_MAX_BYTES) throw new Error('Unsupported picture')
   const bitmap = await createImageBitmap(file)
   const scale = Math.min(1, 1920 / bitmap.width)
   const canvas = document.createElement('canvas')

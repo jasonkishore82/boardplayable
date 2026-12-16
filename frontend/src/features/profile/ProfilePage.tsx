@@ -1,33 +1,24 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthProvider'
-import { Avatar } from '../../components/Avatar'
 import { Button } from '../../components/Button'
-import { PageHeader } from '../../components/PageHeader'
-import { Section } from '../../components/Section'
 import { TextField } from '../../components/TextField'
 import { authBackend } from '../../lib/auth'
-import { userAvatarUrl } from '../../lib/avatars'
+import { clearDeviceData, downloadMyData } from '../../lib/dataRights'
 import { BackdropPicker } from './BackdropPicker'
 import styles from './ProfilePage.module.css'
 
-type Stats = { played: number; won: number }
-
 const CONFIRM_WORD = 'delete'
 
+/** /settings: the account, the background picture, and deleting the account. */
 export function ProfilePage() {
   const { user, username, signOut } = useAuth()
-  const [stats, setStats] = useState<Stats | null>(null)
   const [signingOut, setSigningOut] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [typed, setTyped] = useState('')
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState('')
-
-  // Totals across games. Stays at zero until games start recording results.
-  useEffect(() => {
-    if (!authBackend || !user) return
-    authBackend.getStats().then(setStats, () => setStats({ played: 0, won: 0 }))
-  }, [user])
+  const [exporting, setExporting] = useState(false)
 
   function cancelDelete() {
     setConfirming(false)
@@ -47,68 +38,77 @@ export function ProfilePage() {
       setDeleteError('We couldn’t delete your account. Try again in a moment.')
       return
     }
-    // The user no longer exists; this clears the local session and the router returns to sign-in.
+    // The user no longer exists. Clear what this device kept for them, then the local session; the router returns to
+    // sign-in.
+    if (user) clearDeviceData(user.id)
     await signOut()
   }
 
   const name = username ?? user?.email?.split('@')[0] ?? 'Player'
-  const joined = user?.createdAt
-    ? new Date(user.createdAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
-    : null
-  const played = stats?.played ?? 0
-  const won = stats?.won ?? 0
 
   return (
-    // The page sits on a white sheet with curved corners and a soft shadow, in the light colours, whatever the backdrop.
-    <div className={styles.sheet} data-theme="light">
-      <PageHeader title="Settings" />
+    <div className={styles.page}>
+      <h1 className={styles.title}>Settings</h1>
 
-      <div className={styles.identity}>
-        <Avatar name={name} src={userAvatarUrl(user?.avatarUrl)} size={88} />
-        <div>
-          <p className={styles.name}>{name}</p>
-          <p className={styles.meta}>
-            {user?.isGuest ? 'Guest · no email' : user?.email}
-            {joined && <> · Joined {joined}</>}
+      <div className={styles.panel}>
+        <Row title="Account">
+          <div className={styles.account}>
+            <div className={styles.who}>
+              <p className={styles.name}>{name}</p>
+              <p className={styles.note}>
+                {user?.isGuest ? 'Guest. You can’t get back to this profile after you sign out.' : user?.email}
+              </p>
+              <p className={styles.note}>
+                You can change your picture on your <Link to="/profile">profile</Link>.
+              </p>
+            </div>
+            <Button
+              variant="secondary"
+              loading={signingOut}
+              onClick={async () => {
+                setSigningOut(true)
+                await signOut()
+              }}
+            >
+              Sign out
+            </Button>
+          </div>
+        </Row>
+
+        <Row title="Background">
+          <BackdropPicker />
+        </Row>
+
+        <Row title="Your data">
+          <p className={styles.note}>
+            Download a copy of your account, progress, friends and messages. See our{' '}
+            <Link to="/privacy">Privacy Policy</Link> and <Link to="/terms">Terms</Link>.
           </p>
-        </div>
-      </div>
-
-      <Section title="Stats">
-        <dl className={styles.stats}>
-          <Stat label="Games played" value={played} />
-          <Stat label="Won" value={won} />
-          <Stat label="Win rate" value={played ? `${Math.round((won / played) * 100)}%` : '—'} />
-        </dl>
-      </Section>
-
-      <Section title="Backdrop">
-        <BackdropPicker />
-      </Section>
-
-      <Section title="Account">
-        <div className={styles.account}>
-          <p className={styles.meta}>Changing your profile picture and username is coming soon.</p>
           <Button
             variant="secondary"
-            loading={signingOut}
+            loading={exporting}
+            disabled={!user}
             onClick={async () => {
-              setSigningOut(true)
-              await signOut()
+              if (!user) return
+              setExporting(true)
+              try {
+                await downloadMyData(user)
+              } finally {
+                setExporting(false)
+              }
             }}
           >
-            Sign out
+            Download my data
           </Button>
-        </div>
-      </Section>
+        </Row>
 
-      <Section title="Delete account">
-        <div className={styles.danger}>
-          <p className={styles.meta}>
-            Permanently removes your profile, friends, invites and stats. This can’t be undone.
+        <Row title="Delete account">
+          <p className={styles.note}>
+            This removes your email, profile, progress, friends, invites, messages, chess rating and BPT, and the
+            pictures kept on this device. It can’t be undone.
           </p>
           {!confirming ? (
-            <Button variant="danger" onClick={() => setConfirming(true)}>
+            <Button variant="secondary" className={styles.delete} onClick={() => setConfirming(true)}>
               Delete account
             </Button>
           ) : (
@@ -131,7 +131,7 @@ export function ProfilePage() {
                   loading={deleting}
                   disabled={typed.trim().toLowerCase() !== CONFIRM_WORD}
                 >
-                  Delete my account forever
+                  Delete account
                 </Button>
                 <Button type="button" variant="secondary" onClick={cancelDelete} disabled={deleting}>
                   Cancel
@@ -139,17 +139,18 @@ export function ProfilePage() {
               </div>
             </form>
           )}
-        </div>
-      </Section>
+        </Row>
+      </div>
     </div>
   )
 }
 
-function Stat({ label, value }: { label: string; value: number | string }) {
+/** One setting: its name on the left, its controls on the right. */
+function Row({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className={styles.stat}>
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-    </div>
+    <section className={styles.row} aria-label={title}>
+      <h2 className={styles.rowTitle}>{title}</h2>
+      <div className={styles.rowBody}>{children}</div>
+    </section>
   )
 }

@@ -17,7 +17,7 @@ def client(tmp_path, monkeypatch):
 
 
 def sign_up(client, email="ada@example.com"):
-    sent = client.post("/v1/local/otp/send", json={"email": email}).json()
+    sent = client.post("/v1/local/otp/send", json={"email": email, "age_confirmed": True}).json()
     res = client.post("/v1/local/otp/verify", json={"email": email, "code": sent["dev_code"]})
     assert res.status_code == 200
     return res.json()
@@ -60,7 +60,7 @@ def test_wrong_password_and_unknown_user(client):
 
 
 def test_wrong_code_is_rejected(client):
-    client.post("/v1/local/otp/send", json={"email": "ada@example.com"})
+    client.post("/v1/local/otp/send", json={"email": "ada@example.com", "age_confirmed": True})
     res = client.post("/v1/local/otp/verify", json={"email": "ada@example.com", "code": "000000"})
     assert res.status_code in (400, 429)
 
@@ -111,3 +111,52 @@ def test_lan_browsers_are_allowed_in_local_mode(client):
     assert not allowed("https://evil.example.com")
     assert not allowed("http://192.168.2.111.evil.com:5175")
     assert not allowed("http://172.40.1.2:5175")
+
+
+def test_forgot_password_flow(client):
+    first = sign_up(client)
+    client.post(
+        "/v1/local/signup/complete",
+        json={"username": "ada", "password": "old password"},
+        headers=auth(first["access_token"]),
+    )
+    sent = client.post("/v1/local/password/reset/send", json={"email": "ada@example.com"}).json()
+    code = sent["dev_code"]
+    res = client.post(
+        "/v1/local/password/reset/confirm",
+        json={"email": "ada@example.com", "code": code, "password": "new password"},
+    )
+    assert res.json() == {"reset": True}
+    assert client.post("/v1/local/signin", json={"email": "ada@example.com", "password": "old password"}).status_code == 401
+    assert client.post("/v1/local/signin", json={"email": "ada@example.com", "password": "new password"}).status_code == 200
+    # The code is used up.
+    again = client.post(
+        "/v1/local/password/reset/confirm",
+        json={"email": "ada@example.com", "code": code, "password": "third password"},
+    )
+    assert again.status_code == 400
+
+
+def test_forgot_password_for_unknown_email_sends_nothing(client):
+    res = client.post("/v1/local/password/reset/send", json={"email": "who@example.com"})
+    assert res.json() == {"sent": True}
+
+
+def test_sign_up_code_needs_the_age_check(client):
+    assert client.post("/v1/local/otp/send", json={"email": "kid@example.com"}).status_code == 400
+
+
+def test_delete_account_removes_pending_codes(client):
+    import sqlite3
+
+    first = sign_up(client)
+    done = client.post(
+        "/v1/local/signup/complete",
+        json={"username": "ada", "password": "correct horse"},
+        headers=auth(first["access_token"]),
+    ).json()
+    assert client.post("/v1/local/password/reset/send", json={"email": "ada@example.com"}).status_code == 200
+    assert client.delete("/v1/local/account", headers=auth(done["access_token"])).status_code == 200
+    with sqlite3.connect(get_settings().local_db_path) as conn:
+        assert conn.execute("select count(*) from email_otps where email like '%ada@example.com'").fetchone()[0] == 0
+        assert conn.execute("select count(*) from users where email = 'ada@example.com'").fetchone()[0] == 0

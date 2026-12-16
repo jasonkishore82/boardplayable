@@ -1,23 +1,27 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthProvider'
 import { Avatar } from '../../components/Avatar'
-import { Button } from '../../components/Button'
+import { GAMES } from '../../games/catalog'
 import { GameGlyph } from '../../games/GameGlyph'
+import { authBackend } from '../../lib/auth'
 import { userAvatarUrl } from '../../lib/avatars'
 import { social } from '../../lib/social'
-import type { Friend, FriendLists } from '../../lib/socialTypes'
+import type { FriendLists } from '../../lib/socialTypes'
 import { useGameHistory, type PlayedGame, type Result } from '../../lib/gameHistory'
 import {
+  PICTURE_TYPES,
   removeProfilePicture,
   setProfilePicture,
   squarePictureToDataUrl,
   useProfilePicture,
 } from '../../lib/profilePicture'
+import { useFriendLists } from '../friends/useFriendLists'
 import styles from './MyProfilePage.module.css'
 
-const RESULT_LABEL: Record<Result, string> = { won: 'Won', lost: 'Lost', draw: 'Draw' }
+const RESULT_LABEL: Record<Result, string> = { won: 'Won', lost: 'Lost', draw: 'Drawn' }
 
-/** The player's profile: a picture they can change, their name, their totals, and the games they have played. */
+/** The player's profile: a picture they can change, their name, their record, the games they have played and their friends. */
 export function MyProfilePage() {
   const { user, username } = useAuth()
   const history = useGameHistory(user?.id)
@@ -25,15 +29,15 @@ export function MyProfilePage() {
   const file = useRef<HTMLInputElement>(null)
   const [error, setError] = useState('')
   const [filter, setFilter] = useState<'all' | Result>('all')
-  const [lists, setLists] = useState<FriendLists | null>(null)
-  const [openList, setOpenList] = useState<PeopleTab | null>(null)
 
+  // Kept by the server. Null until the first rated chess game, and then it is left out.
+  const [rating, setRating] = useState<number | null>(null)
   useEffect(() => {
-    if (!social || !user) return
+    if (!authBackend || !user) return
     let live = true
-    social.listFriends().then(
-      (found) => live && setLists(found),
-      () => live && setLists({ friends: [], incoming: [], outgoing: [] }),
+    authBackend.getStats().then(
+      (stats) => live && setRating(stats.chessRating),
+      () => {},
     )
     return () => {
       live = false
@@ -41,9 +45,7 @@ export function MyProfilePage() {
   }, [user])
 
   const name = username ?? user?.email?.split('@')[0] ?? 'Player'
-  const won = history.filter((g) => g.result === 'won').length
-  const lost = history.filter((g) => g.result === 'lost').length
-  const draws = history.filter((g) => g.result === 'draw').length
+  const count = (result: Result) => history.filter((g) => g.result === result).length
   const shown = filter === 'all' ? history : history.filter((g) => g.result === filter)
 
   async function upload(event: ChangeEvent<HTMLInputElement>) {
@@ -54,59 +56,32 @@ export function MyProfilePage() {
     try {
       setProfilePicture(user.id, await squarePictureToDataUrl(picked))
     } catch {
-      setError('Couldn’t use that picture. Try a JPEG or PNG.')
+      setError('Couldn’t use that picture. Try a JPEG, PNG, WebP or GIF under 10 MB.')
     }
   }
 
   return (
-    <div className={styles.sheet} data-theme="light">
-      <section className={styles.top}>
-        <button
-          type="button"
-          className={styles.picture}
-          onClick={() => file.current?.click()}
-          aria-label="Change profile picture"
-          title="Change profile picture"
-        >
-          <Avatar name={name} src={own ?? userAvatarUrl(user?.avatarUrl)} size={112} />
-          <span className={styles.change} aria-hidden="true">
-            Change
-          </span>
-        </button>
-        <input ref={file} type="file" accept="image/*" hidden onChange={upload} />
-
+    <div className={styles.page}>
+      <section className={styles.top} aria-label="Profile">
+        <Avatar name={name} src={own ?? userAvatarUrl(user?.avatarUrl)} size={112} />
         <div className={styles.who}>
           <h1 className={styles.name}>{name}</h1>
-          <p className={styles.meta}>
-            {user?.isGuest ? 'Guest' : user?.email}
-            {user?.createdAt && (
-              <>
-                {' '}
-                · Joined {new Date(user.createdAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
-              </>
-            )}
-          </p>
-          <dl className={styles.counts}>
-            <Count label="Games" value={history.length} />
-            {PEOPLE_TABS.map((tab) => (
-              <Count
-                key={tab.id}
-                label={tab.label}
-                value={lists ? lists[tab.key].length : 0}
-                active={openList === tab.id}
-                onPress={() => setOpenList(openList === tab.id ? null : tab.id)}
-              />
-            ))}
-          </dl>
+          <p className={styles.meta}>{user?.isGuest ? 'Guest' : user?.email}</p>
+          {user?.createdAt && (
+            <p className={styles.meta}>
+              Joined {new Date(user.createdAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
+            </p>
+          )}
           <div className={styles.actions}>
-            <Button variant="secondary" onClick={() => file.current?.click()}>
+            <button type="button" className={styles.link} onClick={() => file.current?.click()}>
               {own ? 'Change picture' : 'Add a picture'}
-            </Button>
+            </button>
             {own && user && (
-              <Button variant="quiet" onClick={() => removeProfilePicture(user.id)}>
+              <button type="button" className={styles.link} onClick={() => removeProfilePicture(user.id)}>
                 Remove picture
-              </Button>
+              </button>
             )}
+            <input ref={file} type="file" accept={PICTURE_TYPES.join(',')} hidden onChange={upload} />
           </div>
           {error && (
             <p className={styles.error} role="alert">
@@ -114,129 +89,167 @@ export function MyProfilePage() {
             </p>
           )}
         </div>
+        <dl className={styles.record}>
+          <Total label="Played" value={history.length} />
+          <Total label="Won" value={count('won')} />
+          <Total label="Lost" value={count('lost')} />
+          <Total label="Drawn" value={count('draw')} />
+          {rating !== null && <Total label="Chess rating" value={rating} />}
+        </dl>
       </section>
 
-      {openList && lists && (
-        <section className={styles.people} aria-label={PEOPLE_TABS.find((t) => t.id === openList)?.label}>
-          <div className={styles.filters} role="group" aria-label="Show">
-            {PEOPLE_TABS.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                className={styles.filter}
-                aria-pressed={openList === tab.id}
-                onClick={() => setOpenList(tab.id)}
-              >
-                {tab.label} · {lists[tab.key].length}
-              </button>
-            ))}
-          </div>
-          <ul className={styles.list}>
-            {lists[PEOPLE_TABS.find((t) => t.id === openList)!.key].length === 0 && (
-              <li className={styles.empty}>{PEOPLE_TABS.find((t) => t.id === openList)!.empty}</li>
+      <GameRecords history={history} />
+
+      <div className={styles.columns}>
+        <section className={styles.history} aria-labelledby="history-title">
+          <div className={styles.head}>
+            <h2 id="history-title">Game history</h2>
+            {history.length > 0 && (
+              <div className={styles.filters} role="group" aria-label="Show">
+                {(['all', 'won', 'lost', 'draw'] as const).map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    className={styles.filter}
+                    aria-pressed={filter === option}
+                    onClick={() => setFilter(option)}
+                  >
+                    {option === 'all' ? 'All' : RESULT_LABEL[option]}
+                  </button>
+                ))}
+              </div>
             )}
-            {lists[PEOPLE_TABS.find((t) => t.id === openList)!.key].map((person: Friend) => (
-              <li key={person.friendshipId} className={styles.person}>
-                <Avatar name={person.username} size={40} />
-                <span className={styles.title}>{person.username}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <section className={styles.history} aria-labelledby="history-title">
-        <div className={styles.historyHead}>
-          <h2 id="history-title">
-            Game history
-            <span className={styles.record}>
-              {won} won · {lost} lost · {draws} {draws === 1 ? 'draw' : 'draws'}
-            </span>
-          </h2>
-          <div className={styles.filters} role="group" aria-label="Show">
-            {(['all', 'won', 'lost', 'draw'] as const).map((option) => (
-              <button
-                key={option}
-                type="button"
-                className={styles.filter}
-                aria-pressed={filter === option}
-                onClick={() => setFilter(option)}
-              >
-                {option === 'all' ? 'All' : RESULT_LABEL[option]}
-              </button>
-            ))}
           </div>
-        </div>
+          <div className={styles.panel}>
+            {shown.length === 0 ? (
+              <p className={styles.empty}>
+                {history.length === 0
+                  ? 'You haven’t finished a game yet. Results are saved on this device only.'
+                  : 'No games with that result.'}
+              </p>
+            ) : (
+              <ul className={styles.list}>
+                {shown.map((game) => (
+                  <Row key={game.id} game={game} />
+                ))}
+              </ul>
+            )}
+          </div>
+        </section>
 
-        {shown.length === 0 ? (
-          <p className={styles.empty}>
-            {history.length === 0
-              ? 'No games yet. Finished games show up here with the result. They are kept on this device.'
-              : 'No games match that filter.'}
-          </p>
-        ) : (
-          <ul className={styles.list}>
-            {shown.map((game) => (
-              <Row key={game.id} game={game} />
-            ))}
-          </ul>
-        )}
-      </section>
+        {social && <People />}
+      </div>
     </div>
   )
 }
 
-/**
- * The people lists. This app has friend requests, not follows, so: Friends are accepted friends, Followers are people
- * who have asked to be your friend, and Following are the requests you have sent.
- */
-type PeopleTab = 'friends' | 'followers' | 'following'
-const PEOPLE_TABS: { id: PeopleTab; key: keyof FriendLists; label: string; empty: string }[] = [
-  { id: 'friends', key: 'friends', label: 'Friends', empty: 'No friends yet. Add some from the Friends tab.' },
-  { id: 'followers', key: 'incoming', label: 'Followers', empty: 'Nobody has asked to be your friend yet.' },
-  { id: 'following', key: 'outgoing', label: 'Following', empty: 'You have no requests waiting for an answer.' },
+function Total({ label, value }: { label: string; value: number }) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+    </div>
+  )
+}
+
+/** Won, lost and drawn for each game played against someone: every two-player game you can play now, plus any older
+ *  one you have results in. Solo games have no opponent, so they are left out. */
+function GameRecords({ history }: { history: PlayedGame[] }) {
+  const games = GAMES.filter(
+    (g) => g.players?.max !== 1 && (g.status === 'available' || history.some((h) => h.gameId === g.id)),
+  )
+  if (games.length === 0) return null
+  return (
+    <section aria-labelledby="records-title">
+      <div className={styles.head}>
+        <h2 id="records-title">Record by game</h2>
+      </div>
+      <ul className={styles.games}>
+        {games.map((game) => {
+          const mine = history.filter((h) => h.gameId === game.id)
+          const count = (result: Result) => mine.filter((h) => h.result === result).length
+          return (
+            <li key={game.id} className={styles.game}>
+              <div className={styles.gameHead}>
+                <GameGlyph id={game.id} size={32} />
+                <span className={styles.title}>{game.name}</span>
+              </div>
+              <dl className={styles.gameRecord}>
+                <Total label="Won" value={count('won')} />
+                <Total label="Lost" value={count('lost')} />
+                <Total label="Drawn" value={count('draw')} />
+              </dl>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
+// The same three lists, with the same names, as the Friends page.
+const PEOPLE: { key: keyof FriendLists; label: string; empty: string }[] = [
+  { key: 'friends', label: 'Friends', empty: 'No friends yet.' },
+  { key: 'incoming', label: 'Requests', empty: 'No friend requests.' },
+  { key: 'outgoing', label: 'Sent', empty: 'No requests waiting for an answer.' },
 ]
 
-function Count({
-  label,
-  value,
-  active,
-  onPress,
-}: {
-  label: string
-  value: number
-  active?: boolean
-  onPress?: () => void
-}) {
-  const inner = (
-    <>
-      <dd>{value}</dd>
-      <dt>{label}</dt>
-    </>
-  )
-  // A count that opens a list is a button; a plain count is just text.
-  return onPress ? (
-    <button type="button" className={styles.count} aria-pressed={active} onClick={onPress}>
-      {inner}
-    </button>
-  ) : (
-    <div className={styles.count}>{inner}</div>
+function People() {
+  const { lists, error } = useFriendLists()
+  const [tab, setTab] = useState(PEOPLE[0])
+  const people = lists?.[tab.key] ?? []
+  return (
+    <section aria-label="Friends">
+      <div className={styles.head}>
+        <div className={styles.filters} role="group" aria-label="Show">
+          {PEOPLE.map((option) => (
+            <button
+              key={option.key}
+              type="button"
+              className={styles.filter}
+              aria-pressed={tab.key === option.key}
+              onClick={() => setTab(option)}
+            >
+              {option.label}
+              {!!lists?.[option.key].length && ` (${lists[option.key].length})`}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className={styles.panel}>
+        {error || !lists || people.length === 0 ? (
+          <p className={styles.empty}>{error || (lists ? tab.empty : 'Loading…')}</p>
+        ) : (
+          <ul className={styles.list}>
+            {people.map((person) => (
+              <li key={person.friendshipId} className={styles.person}>
+                <Avatar name={person.username} size={36} />
+                <span className={styles.title}>{person.username}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Link to="/friends" className={styles.manage}>
+          Go to Friends
+        </Link>
+      </div>
+    </section>
   )
 }
 
 function Row({ game }: { game: PlayedGame }) {
   return (
     <li className={styles.row}>
-      <span className={styles.glyph}>
-        <GameGlyph id={game.gameId} size={28} />
-      </span>
+      <GameGlyph id={game.gameId} size={36} />
       <span className={styles.what}>
         <span className={styles.title}>{game.title}</span>
         <span className={styles.sub}>
-          vs {game.opponent} · {game.moves} {game.moves === 1 ? 'move' : 'moves'} ·{' '}
-          {new Date(game.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+          vs {game.opponent}, {game.moves} {game.moves === 1 ? 'move' : 'moves'}
         </span>
       </span>
+      <time className={styles.when} dateTime={new Date(game.at).toISOString()}>
+        {new Date(game.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+      </time>
       <span className={styles.result} data-result={game.result}>
         {RESULT_LABEL[game.result]}
       </span>
