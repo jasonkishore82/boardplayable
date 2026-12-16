@@ -9,6 +9,7 @@ import { initials } from '../../../lib/initials'
 import type { GameEngineProps } from '../../registry'
 import { downloadDataUrl, exportName } from '../../room/export'
 import { RoomTable, type TableContext, type TableTools } from '../../room/RoomTable'
+import { betResult, betTerms } from '../../room/bet'
 import { BoardSlot } from '../../room/tableView'
 import { Board } from './Board'
 import { useBoardFit } from '../../room/boardFit'
@@ -267,12 +268,6 @@ function DrawOffer({ game, myId, send }: TableContext<ChessState>) {
   )
 }
 
-/** "Win +475 · Lose −250 · Draw: stake back": what a bet pays, the way every bet screen says it. */
-function betTerms(bet: NonNullable<ChessState['bet']>): string {
-  const lose = bet.house ? 'Lose or leave' : 'Lose'
-  return `Win +${formatBpt(bet.win)} · ${lose} −${formatBpt(bet.stake)} · Draw: stake back`
-}
-
 /** In a bet: before the first round, the stake for the friend to accept; then what is riding on the game. */
 function BetStatus({ game, myId, send }: TableContext<ChessState>) {
   const navigate = useNavigate()
@@ -302,13 +297,6 @@ function BetStatus({ game, myId, send }: TableContext<ChessState>) {
       </Button>
     </div>
   )
-}
-
-/** What the round just played did to the player's wallet. */
-function betResult(change: number, stake: number): string {
-  if (change > 0) return `You won ${formatBpt(change)} BPT.`
-  if (change < 0) return `You lost ${formatBpt(-change)} BPT.`
-  return `Your ${formatBpt(stake)} BPT stake is back in your wallet.`
 }
 
 /** Both players have a rating. The simpler bots have none, so games against them never count. */

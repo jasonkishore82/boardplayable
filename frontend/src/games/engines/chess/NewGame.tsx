@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Button } from '../../../components/Button'
-import { bpt, formatBpt, type BetQuote } from '../../../lib/bpt'
+import { formatBpt } from '../../../lib/bpt'
 import { BackArrow } from '../../room/BackArrow'
+import { betHint, STAKES, useBetQuote } from '../../room/bet'
 import { useBoardFit } from '../../room/boardFit'
 import { newRoomCode } from '../../room/code'
 import styles from '../../room/NewGame.module.css'
@@ -14,8 +15,6 @@ import { CLOCK_MINUTES, STARTING_BOARD, type Color } from './rules'
 type Opponent = 'friend' | 'computer'
 type Mode = 'friendly' | 'bet'
 
-// Quick picks for a stake, within the server's limits (10 to 1,000 BPT; backend/app/betting.py).
-const STAKES = [50, 100, 250, 500, 1000]
 type Side = Color | 'random'
 
 // The shortest time first and "No clock" last, though the server lists it first.
@@ -42,7 +41,7 @@ export function NewGame() {
 
   const bot = bots?.find((b) => b.id === botId) ?? bots?.[0]
   const betting = mode === 'bet'
-  const quote = useBetQuote(betting, stake, opponent === 'computer' ? bot?.id : undefined)
+  const quote = useBetQuote(betting, stake, opponent === 'computer' ? bot?.id : undefined, 'chess')
   // A bet is always played with a clock, so it can't go on for ever.
   const times = betting ? TIMES.filter((time) => time > 0) : TIMES
   const clock = betting && minutes === 0 ? 10 : minutes
@@ -132,7 +131,7 @@ export function NewGame() {
             ))}
 
           {betting && (
-            <Field label="Stake (BPT)" hint={betHint(quote, stake, opponent)}>
+            <Field label="Stake (BPT)" hint={betHint(quote, stake, opponent === 'computer')}>
               {STAKES.map((amount) => (
                 <Option key={amount} chosen={amount === stake} onClick={() => setStake(amount)}>
                   {formatBpt(amount)}
@@ -182,33 +181,4 @@ export function NewGame() {
       </div>
     </div>
   )
-}
-
-type Quote = { data: BetQuote | null; error: string }
-
-/** What the chosen bet pays, from the server, which knows the player's rating and wallet. */
-function useBetQuote(betting: boolean, stake: number, bot: string | undefined): Quote {
-  const [quote, setQuote] = useState<Quote>({ data: null, error: '' })
-  useEffect(() => {
-    if (!betting) return undefined
-    let alive = true
-    setQuote({ data: null, error: '' })
-    bpt.betQuote(stake, bot).then(
-      (data) => alive && setQuote({ data, error: '' }),
-      () => alive && setQuote({ data: null, error: 'Can’t reach the bank. Try again in a moment.' }),
-    )
-    return () => {
-      alive = false
-    }
-  }, [betting, stake, bot])
-  return quote
-}
-
-/** "Win +475 · lose 250 · draw: stake back", and the fee, against a friend; against the computer, a loss includes
- *  leaving mid-game. */
-function betHint({ data }: Quote, stake: number, opponent: Opponent): string {
-  if (!data) return 'Loading…'
-  const lose = opponent === 'computer' ? 'lose or leave' : 'lose'
-  const fee = data.fee ? ` · ${formatBpt(data.fee)} BPT fee from the pot` : ''
-  return `Win +${formatBpt(data.win)} · ${lose} ${formatBpt(stake)} · draw: stake back${fee}`
 }

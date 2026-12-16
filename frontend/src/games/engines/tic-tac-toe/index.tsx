@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '../../../components/Button'
 import { isBotId } from '../../../lib/avatars'
+import { formatBpt } from '../../../lib/bpt'
 import type { GameEngineProps } from '../../registry'
+import { betResult, betTerms } from '../../room/bet'
 import { useBoardFit } from '../../room/boardFit'
 import { RoomTable, type TableContext, type TableTools } from '../../room/RoomTable'
 import { BoardSlot } from '../../room/tableView'
@@ -15,7 +17,7 @@ import styles from './TicTacToe.module.css'
 const GAME_ID = 'tic-tac-toe'
 type Context = TableContext<TttState>
 
-export default function TicTacToe({ roomId, bot, seat }: GameEngineProps) {
+export default function TicTacToe({ roomId, bot, seat, stake }: GameEngineProps) {
   // data-chess switches on the design tokens that chess and tic-tac-toe share (chess/tokens.css).
   const page = (content: ReactNode) => (
     <div className={styles.page} data-chess="">
@@ -32,9 +34,12 @@ export default function TicTacToe({ roomId, bot, seat }: GameEngineProps) {
       code={roomId}
       bot={bot}
       seat={seat}
+      stake={stake}
       top={(context) => <Player {...context} side="top" />}
       bottom={(context) => <Player {...context} side="bottom" />}
-      status={(context, tools) => context.game.winner && <Result {...context} {...tools} />}
+      status={(context, tools) =>
+        context.game.winner ? <Result {...context} {...tools} /> : context.game.bet && <BetStatus {...context} />
+      }
       panelTitle="Rounds"
       scores={(context) => <Rounds {...context} />}
       actions={({ game }) => <p className={styles.round}>Round {game.round}</p>}
@@ -96,7 +101,20 @@ function Player({ game, myId, players, side }: Context & { side: 'top' | 'bottom
   const away = !!seat && !isBotId(seat.id) && !players.some((player) => player.id === seat.id)
   const toMove = !!game.seats.X && !!game.seats.O && !game.winner && game.turn === mark
   const wins = game.scores[mark]
-  const note = away ? 'Not connected' : toMove && <span className={styles.toMove}>To move</span>
+  const seconds = useSecondsLeft(toMove ? game.time_left : null, game.history?.length ?? 0)
+  const note = away
+    ? 'Not connected'
+    : toMove && (
+        <span className={styles.toMove}>
+          To move
+          {seconds !== null && (
+            <span className={seconds <= 10 ? styles.lowTime : undefined}>
+              {' · '}
+              {seconds}s
+            </span>
+          )}
+        </span>
+      )
   const label = !mine ? `Player ${mark}` : side === 'bottom' ? `You, playing ${mark}` : `Opponent, playing ${mark}`
   return (
     <div className={styles.player} role="group" aria-label={label}>
@@ -138,14 +156,25 @@ function Result({ game, myId, players, send, menu }: Context & TableTools) {
   const other = mine && game.seats[otherMark(mine)]
   const here = !!other && (isBotId(other.id) || players.some((player) => player.id === other.id))
   const offered = !!mine && game.rematch_offer === mine
+  // In a bet, the next round is at the same stake: the button says so.
+  const stake = game.bet ? ` for ${formatBpt(game.bet.stake)} BPT` : ''
 
   return (
     <div className={styles.result} role="group" aria-label="Result">
-      <p className={styles.resultLine}>{game.winner && resultText(game.winner, game.seats, myId)}</p>
+      <p className={styles.resultLine}>{game.winner && resultText(game.winner, game.seats, myId, game.reason)}</p>
+      {game.bet?.result && mine && game.bet.result[mine] != null && (
+        <p className={styles.betNote}>{betResult(game.bet.result[mine]!, game.bet.stake)}</p>
+      )}
       <div className={styles.resultRow}>
         {mine && (
           <Button disabled={!here || offered} onClick={() => send({ type: 'rematch' })}>
-            {!here ? 'Opponent left' : offered ? 'Rematch offered' : game.rematch_offer ? 'Accept rematch' : 'Rematch'}
+            {!here
+              ? 'Opponent left'
+              : offered
+                ? 'Rematch offered'
+                : game.rematch_offer
+                  ? `Accept rematch${stake}`
+                  : `Rematch${stake}`}
           </Button>
         )}
         <Button variant="secondary" onClick={() => navigate(`/games/${GAME_ID}`)}>
@@ -155,4 +184,55 @@ function Result({ game, myId, players, send, menu }: Context & TableTools) {
       </div>
     </div>
   )
+}
+
+/** In a bet: before the first round, the stake for the friend to accept; then what is riding on the round. */
+function BetStatus({ game, myId, send }: Context) {
+  const navigate = useNavigate()
+  const bet = game.bet
+  const mine = myMark(game, myId)
+  if (!bet) return null
+  const stake = formatBpt(bet.stake)
+  if (bet.held) {
+    return (
+      <p className={styles.betNote}>
+        {stake} BPT each on this round. {betTerms(bet)}. 30 seconds a move.
+      </p>
+    )
+  }
+  const other = mine && game.seats[otherMark(mine)]
+  if (!mine || !other) return null // the invite is showing until a friend sits down
+  if (bet.accepted.includes(mine)) {
+    return (
+      <p className={styles.betNote} role="status">
+        Waiting for {other.username ?? 'your opponent'} to accept the {stake} BPT bet.
+      </p>
+    )
+  }
+  return (
+    <div className={styles.offer} role="group" aria-label="Bet">
+      <p>
+        This game is a bet of {stake} BPT each round. {betTerms(bet)}
+        {bet.fee ? ` (${formatBpt(bet.fee)} BPT fee from the pot)` : ''}. 30 seconds a move. Play money only.
+      </p>
+      <Button onClick={() => send({ type: 'bet_accept' })}>Accept bet</Button>
+      <Button variant="secondary" onClick={() => navigate(`/games/${GAME_ID}`)}>
+        Decline
+      </Button>
+    </div>
+  )
+}
+
+/** Whole seconds left for the move being timed, counting down between server updates; null when none is timed. */
+function useSecondsLeft(timeLeft: number | null | undefined, moves: number): number | null {
+  const [now, setNow] = useState(() => Date.now())
+  const [since, setSince] = useState(() => Date.now())
+  useEffect(() => setSince(Date.now()), [timeLeft, moves])
+  useEffect(() => {
+    if (timeLeft == null) return undefined
+    const timer = window.setInterval(() => setNow(Date.now()), 250)
+    return () => window.clearInterval(timer)
+  }, [timeLeft])
+  if (timeLeft == null) return null
+  return Math.max(0, Math.ceil((timeLeft - Math.max(0, now - since)) / 1000))
 }

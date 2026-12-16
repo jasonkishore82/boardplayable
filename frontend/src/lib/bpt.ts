@@ -136,8 +136,8 @@ export type BetQuote = { stake: number; win: number; fee: number; wallet: number
 
 export const bpt = {
   balances: () => api<Balances>('/v1/bpt'),
-  betQuote: (stake: number, bot?: string) =>
-    api<BetQuote>(`/v1/bpt/bet-quote?${new URLSearchParams({ game: 'chess', stake: String(stake), ...(bot ? { bot } : {}) })}`),
+  betQuote: (stake: number, bot?: string, game = 'chess') =>
+    api<BetQuote>(`/v1/bpt/bet-quote?${new URLSearchParams({ game, stake: String(stake), ...(bot ? { bot } : {}) })}`),
   /** Moves for one place, or all when null, from `start` up to but not including `end` (ms). Only the wallet's can be
    *  read while the bank is locked. */
   moves: (place: Place | 'loan' | null, start: number | null, end: number | null) => {

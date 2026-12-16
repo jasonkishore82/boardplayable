@@ -28,6 +28,8 @@ describe('tic-tac-toe state', () => {
     expect(resultText('X', state().seats, 'a')).toBe('You won')
     expect(resultText('X', state().seats, 'b')).toBe('ada won')
     expect(resultText('draw', state().seats, 'a')).toBe('Draw')
+    expect(resultText('aborted', state().seats, 'a')).toBe('Called off')
+    expect(resultText('X', state().seats, 'b', 'time')).toBe('ada won on time')
   })
 
   it('finds the last square played', () => {
@@ -67,6 +69,9 @@ describe('canPlay', () => {
     expect(canPlay(state({ board: ['X', ...Array(8).fill(null)] }), 'a', 0)).toBe(false)
     expect(canPlay(state({ winner: 'X' }), 'a', 4)).toBe(false)
     expect(canPlay(state({ seats: { X: ada, O: null } }), 'a', 4)).toBe(false)
+    const bet = { stake: 100, house: false, accepted: ['X' as const], held: false, win: 90, fee: 10, result: null }
+    expect(canPlay(state({ bet }), 'a', 4)).toBe(false) // the friend hasn't accepted the bet yet
+    expect(canPlay(state({ bet: { ...bet, held: true } }), 'a', 4)).toBe(true)
   })
 })
 

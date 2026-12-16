@@ -54,7 +54,15 @@ from typing import Any
 from fastapi import WebSocket
 
 from ..auth import User
-from ..betting import BET_GAMES, BOT_DAILY_CAP, FORFEIT_SECONDS, friend_payout, house_profit
+from ..betting import (
+    BET_GAMES,
+    BOT_DAILY_CAP,
+    FORFEIT_SECONDS,
+    HOUSE_BET_GAMES,
+    MOVE_SECONDS,
+    friend_payout,
+    house_profit,
+)
 from ..bpt import Bpt, BptError
 from ..games.bots import Bot
 from ..games.chessgame import Chess
@@ -160,7 +168,7 @@ class Invite:
 
     host: str
     seat: str
-    minutes: int
+    minutes: int | None
     expires: float
     stake: int | None = None
 
@@ -223,11 +231,18 @@ class RoomManager:
                 if ratings is not None and room.game is not None and room_id.split(":", 1)[0] in RATED_GAMES:
                     room.ratings = ratings
                 if stake is not None:
-                    if bank is None or room.game is None or room_id.split(":", 1)[0] not in BET_GAMES:
+                    game_id = room_id.split(":", 1)[0]
+                    if bank is None or room.game is None or game_id not in BET_GAMES:
                         self._rooms.pop(room_id, None)
                         raise BetRefused("Bets aren't available for this game right now.")
+                    if bot is not None and game_id not in HOUSE_BET_GAMES:
+                        self._rooms.pop(room_id, None)
+                        raise BetRefused("You can't bet against the computer in this game. Bet against a friend.")
                     room.bet, room.bank = Bet(stake, house=bot is not None), bank
                     room.bet.accepted.add(host)
+                    room.game.live = False  # the board waits until the stakes are held (_hold_round)
+                    if hasattr(room.game, "set_move_limit"):
+                        room.game.set_move_limit(MOVE_SECONDS)  # no clock in this game: time each move instead
                     if minutes == 0:
                         minutes = None  # a bet is always played with a clock, so it can't go on for ever
                 if minutes is not None and hasattr(room.game, "set_clock"):
@@ -309,7 +324,7 @@ class RoomManager:
             if room.game and not room.game.started:
                 mark = room.mark_of(user.id)
                 if mark:
-                    if not room.members and room.bot is None and hasattr(room.game, "set_clock"):
+                    if not room.members and room.bot is None and (hasattr(room.game, "set_clock") or room.bet is not None):
                         self._keep_invite(room, user, mark)
                     del room.seats[mark]
                     if getattr(room.game, "WAITS_FOR_PLAYERS", False):
@@ -334,7 +349,8 @@ class RoomManager:
         now = time.monotonic()
         self._invites = {key: invite for key, invite in self._invites.items() if invite.expires > now}
         stake = room.bet.stake if room.bet is not None else None
-        self._invites[room.id] = Invite(host.id, seat, room.game.control // 60, now + INVITE_SECONDS, stake)
+        minutes = room.game.control // 60 if hasattr(room.game, "control") else None
+        self._invites[room.id] = Invite(host.id, seat, minutes, now + INVITE_SECONDS, stake)
 
     async def handle(self, room: Room, user: User, ws: WebSocket, data: Any) -> None:
         kind = data.get("type") if isinstance(data, dict) else None

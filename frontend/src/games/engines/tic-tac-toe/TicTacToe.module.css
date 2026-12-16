@@ -254,3 +254,38 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* Bet mode: what is riding on the round, and the friend's choice to accept the stake. */
+.betNote {
+  margin: 0;
+  padding: var(--s-3) var(--s-4);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--f-13);
+}
+
+.result .betNote {
+  padding: 0;
+  border-bottom: 0;
+}
+
+.offer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.offer p {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* The last ten seconds of a timed move. */
+.lowTime {
+  color: var(--danger);
+  font-variant-numeric: tabular-nums;
+}

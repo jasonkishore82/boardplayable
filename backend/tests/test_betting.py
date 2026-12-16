@@ -1,4 +1,4 @@
-"""Bet mode in chess rooms: stakes held from the wallet, paid out once, and the rules for leaving."""
+"""Bet mode in chess and tic-tac-toe rooms: stakes held from the wallet, paid out once, and the rules for leaving."""
 
 import asyncio
 
@@ -9,6 +9,7 @@ import app.realtime.rooms as room_module
 from app.betting import BetError, friend_payout, house_profit, parse_stake
 from app.bpt import DAY, HOLD_LIMIT, Bpt, SqliteBptStore
 from app.config import Settings, get_settings
+from app.games.tictactoe import MoveError, TicTacToe
 from app.local.db import migrate, now_iso, session
 from app.main import create_app
 from tests.test_api import SECRET, make_token
@@ -319,3 +320,101 @@ def test_the_quote_shows_what_a_bet_pays(client, bank):
     assert maia["win"] == 200  # a new player: the fixed table
     assert client.get("/v1/bpt/bet-quote?stake=5", headers=headers).status_code == 400
     assert client.get("/v1/bpt/bet-quote?stake=100&bot=nobody", headers=headers).status_code == 400
+
+
+# ---- Tic-tac-toe: friend bets only, with a time limit on each move ----
+
+X_WINS = [0, 3, 1, 4, 2]  # X takes the top row
+DRAWN = [0, 4, 8, 1, 7, 6, 2, 5, 3]  # a full board with no line
+
+
+def play_cells(x, o, cells):
+    """Play the squares in turn, X first, and return the game as it stands after the last one."""
+    game = None
+    for i, cell in enumerate(cells):
+        mover, other = (x, o) if i % 2 == 0 else (o, x)
+        mover.send_json({"type": "move", "cell": cell})
+        for ws in (mover, other):
+            game = next_of(ws, "state", lambda m, n=i + 1: len(m["game"]["history"]) == n or m["game"]["winner"])["game"]
+    return game
+
+
+def test_a_tic_tac_toe_bet_pays_the_winner(client, bank):
+    fill_wallet(bank, "a", 1000)
+    fill_wallet(bank, "b", 1000)
+    with connect(client, "tic-tac-toe:t1", "a", "ada", stake=100) as x:
+        next_of(x, "state")
+        with connect(client, "tic-tac-toe:t1", "b", "bob") as o:
+            game = next_of(o, "state", lambda m: m["game"]["seats"]["O"])["game"]
+            assert game["bet"]["accepted"] == ["X"] and not game["bet"]["held"]
+            o.send_json({"type": "move", "cell": 4})
+            assert "agree to the bet" in next_of(o, "error")["message"]
+            o.send_json({"type": "bet_accept"})
+            next_of(o, "state", lambda m: m["game"]["bet"]["held"])
+            assert wallet(bank, "a") == 900 and wallet(bank, "b") == 900
+            game = play_cells(x, o, X_WINS)
+            assert game["winner"] == "X"
+            assert game["bet"]["result"] == {"X": 90, "O": -100}
+    assert wallet(bank, "a") == 1090 and wallet(bank, "b") == 900
+
+
+def test_a_tic_tac_toe_draw_gives_the_stakes_back(client, bank):
+    fill_wallet(bank, "a", 1000)
+    fill_wallet(bank, "b", 1000)
+    with connect(client, "tic-tac-toe:t2", "a", "ada", stake=100) as x:
+        next_of(x, "state")
+        with connect(client, "tic-tac-toe:t2", "b", "bob") as o:
+            next_of(o, "state", lambda m: m["game"]["seats"]["O"])
+            o.send_json({"type": "bet_accept"})
+            next_of(o, "state", lambda m: m["game"]["bet"]["held"])
+            game = play_cells(x, o, DRAWN)
+            assert game["winner"] == "draw" and game["bet"]["result"] == {"X": 0, "O": 0}
+            # Another round at the same stake, once both ask for it.
+            x.send_json({"type": "rematch"})
+            next_of(x, "state", lambda m: m["game"]["rematch_offer"] == "X")
+            o.send_json({"type": "rematch"})
+            game = next_of(o, "state", lambda m: m["game"]["round"] == 2)["game"]
+            assert game["bet"]["held"] and wallet(bank, "a") == 900 and wallet(bank, "b") == 900
+    assert wallet(bank, "a") == 1000 and wallet(bank, "b") == 1000  # left before moving: called off
+
+
+def test_tic_tac_toe_cant_be_bet_against_the_computer(client, bank):
+    fill_wallet(bank, "a", 1000)
+    with connect(client, "tic-tac-toe:t3", "a", "ada", bot="easy", stake=100) as ws:
+        message = next_of(ws, "error")
+        assert message["fatal"] and "against a friend" in message["message"]
+    assert wallet(bank, "a") == 1000
+    headers = {"Authorization": f"Bearer {make_token('a', 'ada')}"}
+    assert client.get("/v1/bpt/bet-quote?stake=100&game=tic-tac-toe", headers=headers).json()["win"] == 90
+    assert client.get("/v1/bpt/bet-quote?stake=100&game=tic-tac-toe&bot=easy", headers=headers).status_code == 400
+
+
+def test_a_tic_tac_toe_bet_times_each_move():
+    clock = [0.0]
+    game = TicTacToe(live=False, move_limit=30, now=lambda: clock[0])
+    with pytest.raises(MoveError):
+        game.play(0, "X")  # nothing until the stakes are held
+    game.start()
+    game.play(0, "X")
+    assert game.time_left() == 30
+    clock[0] = 29
+    game.play(4, "O")
+    clock[0] = 29 + 31
+    assert game.check_time()
+    assert game.winner == "O" and game.reason == "time" and game.scores["O"] == 1
+    game.rematch()
+    assert game.time_left() is None and game.reason is None
+
+
+def test_a_tic_tac_toe_round_can_be_called_off_only_at_the_start():
+    game = TicTacToe()
+    game.play(0, "X")
+    game.abort()
+    assert game.winner == "aborted" and game.scores == {"X": 0, "O": 0, "draw": 0}
+    game = TicTacToe()
+    game.play(0, "X")
+    game.play(4, "O")
+    with pytest.raises(MoveError):
+        game.abort()
+    game.forfeit("X")
+    assert game.winner == "O" and game.reason == "abandonment"

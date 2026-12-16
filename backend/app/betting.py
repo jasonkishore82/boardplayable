@@ -15,7 +15,10 @@ from typing import Any
 
 from .ratings import expected
 
-BET_GAMES = {"chess"}
+BET_GAMES = {"chess", "tic-tac-toe"}
+# Games that can be bet against the computer. Tic-tac-toe can't: its bots are either easy to beat every time or
+# can't be beaten at all, so the house can't price a fair bet.
+HOUSE_BET_GAMES = {"chess"}
 
 MIN_STAKE = 10
 MAX_STAKE = 1000
@@ -25,6 +28,7 @@ MAX_MULTIPLE = 5  # most a win against a bot can pay, as a multiple of the stake
 BOT_DAILY_CAP = 2000  # most BPT a player can win from bots in a day (UTC)
 PROVISIONAL_GAMES = 10  # rated games before a player's rating is trusted to price a bet
 FORFEIT_SECONDS = 60  # how long a player who left a friend bet has to come back before they lose it
+MOVE_SECONDS = 30  # in a bet game with no clock (tic-tac-toe), how long a player has for each move before they lose
 
 # Profit on a win, as a multiple of the stake, when the player's rating can't price the bet: bots with no rating,
 # and players with fewer than PROVISIONAL_GAMES rated games.

@@ -1,7 +1,8 @@
 # Betting plan: Friendly and Bet modes
 
-Status: **built for chess** (vs bots and vs friends). Other games are not built yet. The open decisions at the end
-were built with the defaults below; every number lives in `backend/app/betting.py`.
+Status: **built for chess** (vs bots and vs friends) and **tic-tac-toe** (vs friends only). Other games are not
+built yet. The open decisions at the end were built with the defaults below; every number lives in
+`backend/app/betting.py`.
 
 ## How chess does it (as built)
 
@@ -25,6 +26,18 @@ were built with the defaults below; every number lives in `backend/app/betting.p
 - **Guardrails built:** the clock is required, takebacks are refused, there's no betting while the bank loan is
   more than the wallet, and the daily bot cap applies. **Not built yet:** the self-set daily loss limit.
 - **Migrations:** `supabase/migrations/20261216010000_bpt_bets.sql` and `backend/local_migrations/0007_bpt_bets.sql`.
+
+## How tic-tac-toe does it (as built)
+
+- **Friends only.** Its bots are either beaten every time (Easy) or can't be beaten, so the house can't price a fair
+  bet. `HOUSE_BET_GAMES` in `betting.py` lists the games that can be bet against the computer; the room refuses a
+  tic-tac-toe bet with a bot, and the New Game screen hides "Computer" in Bet mode.
+- **Same flow as chess:** `?stake=N`, the friend presses **Accept bet**, the winner takes the pot minus 5%, a draw
+  gives the stakes back, and every rematch holds a new stake.
+- **A time limit instead of a clock:** each move after the first has 30 seconds (`MOVE_SECONDS`), or that player
+  loses the round "on time". Without it, a losing player could stall for ever. The first move isn't timed: until both
+  sides have moved, leaving calls the bet off and refunds it.
+- **Shared screen code:** `frontend/src/games/room/bet.ts` (stakes, quote, wording) is used by both games.
 
 Every game can be played two ways, against a bot or against a friend:
 
@@ -147,7 +160,7 @@ Players with fewer than 10 rated games have no reliable rating yet, so they use 
 3. **Bot bets in chess**, with the rating-based payout and the daily cap.
 4. **The New Game screen:** the Mode and Opponent choices, the stake picker and the win/lose preview.
 5. **Guardrails:** the loss limit, the loan rule, and bet history in Activity.
-6. **More games:** tic-tac-toe against friends only, then the games with more players.
+6. **More games:** tic-tac-toe against friends only (built), then the games with more players.
 
 ## Open decisions
 

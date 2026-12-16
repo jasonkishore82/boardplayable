@@ -1,13 +1,20 @@
 // Tic-tac-toe as the server sends it. The server is the referee; this file only describes the state
 // and turns it into words for the player.
 
+import type { Bet } from '../../room/bet'
+
 export type Mark = 'X' | 'O'
 export type Seat = { id: string; username: string | null } | null
 
 export type TttState = {
   board: (Mark | null)[]
   turn: Mark
-  winner: Mark | 'draw' | null
+  /** "aborted" when a bet round was called off before both sides moved. */
+  winner: Mark | 'draw' | 'aborted' | null
+  /** How a round was won other than by a line. */
+  reason?: 'time' | 'abandonment' | null
+  /** In a bet: milliseconds the side to move had left when the server sent this; null when no move is timed. */
+  time_left?: number | null
   line: number[] | null
   round: number
   /** This round's moves as the mark and square number, e.g. ["X5", "O1"]. */
@@ -18,6 +25,8 @@ export type TttState = {
   /** Who has asked for another round, once this one is over. */
   rematch_offer?: Mark | null
   seats: { X: Seat; O: Seat }
+  /** Set when the room is a bet (Bet mode), always against a friend. */
+  bet?: Bet<Mark>
 }
 
 /** The widest the board gets, in pixels. Three squares a side need no more. */
@@ -38,11 +47,18 @@ export function lastCell(state: TttState): number | null {
   return last ? Number(last.slice(1)) - 1 : null
 }
 
-/** How a round ended: "You won", "ada won" or "Draw". */
-export function resultText(winner: Mark | 'draw', seats: TttState['seats'], myId: string | undefined): string {
+/** How a round ended: "You won", "ada won on time" or "Draw". */
+export function resultText(
+  winner: Mark | 'draw' | 'aborted',
+  seats: TttState['seats'],
+  myId: string | undefined,
+  reason?: TttState['reason'],
+): string {
   if (winner === 'draw') return 'Draw'
+  if (winner === 'aborted') return 'Called off'
   const seat = seats[winner]
-  return `${seat && seat.id === myId ? 'You' : (seat?.username ?? winner)} won`
+  const how = reason === 'time' ? ' on time' : reason === 'abandonment' ? ': opponent left' : ''
+  return `${seat && seat.id === myId ? 'You' : (seat?.username ?? winner)} won${how}`
 }
 
 /** "row 2, column 3" */
@@ -61,7 +77,7 @@ export function whatChanged(before: TttState, now: TttState, myId: string | unde
   const fresh = (now.history ?? []).slice(newRound ? 0 : (before.history?.length ?? 0))
   for (const move of fresh) said.push(`${move[0]}, ${placeOf(Number(move.slice(1)) - 1)}`)
 
-  if (now.winner && (newRound || !before.winner)) said.push(resultText(now.winner, now.seats, myId))
+  if (now.winner && (newRound || !before.winner)) said.push(resultText(now.winner, now.seats, myId, now.reason))
   else if (!now.winner && mine === now.turn && full(now) && (started || fresh.length > 0)) said.push('Your turn')
 
   if (mine && now.rematch_offer === otherMark(mine) && before.rematch_offer !== now.rematch_offer) {
@@ -74,6 +90,7 @@ export function whatChanged(before: TttState, now: TttState, myId: string | unde
 export function canPlay(state: TttState, myId: string | undefined, cell: number): boolean {
   if (state.winner || state.board[cell] !== null) return false
   if (!state.seats.X || !state.seats.O) return false
+  if (state.bet && !state.bet.held) return false // a bet starts once both players agree to it
   return myMark(state, myId) === state.turn
 }
 

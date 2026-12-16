@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from ..auth import User, current_user
-from ..betting import BET_GAMES, BOT_DAILY_CAP, BetError, friend_payout, house_profit, parse_stake
+from ..betting import BET_GAMES, HOUSE_BET_GAMES, BOT_DAILY_CAP, BetError, friend_payout, house_profit, parse_stake
 from ..bpt import BankBusy, BankLocked, Bpt, BptError, make_bpt
 from ..config import Settings, get_settings
 from ..ratings import make_rating_store
@@ -76,6 +76,8 @@ async def bet_quote(
     if amount is None or game not in BET_GAMES:
         raise HTTPException(400, "There is nothing to bet on.")
     won_today, wallet = await answer(bpt.house_won_today(user.id))
+    if bot and game not in HOUSE_BET_GAMES:
+        raise HTTPException(400, "You can't bet against the computer in this game.")
     if not bot:
         paid, fee = friend_payout(amount * 2)
         return {"stake": amount, "win": paid - amount, "fee": fee, "wallet": wallet}

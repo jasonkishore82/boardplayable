@@ -1,6 +1,7 @@
 // Chess as the server sends it. The server is the referee and lists every legal move,
 // so this file only describes the state and turns it into words for the player.
 
+import type { Bet } from '../../room/bet'
 import type { Seat } from '../../room/RoomTable'
 
 export type Color = 'white' | 'black'
@@ -41,21 +42,7 @@ export type ChessState = {
 }
 
 /** A bet room: the BPT each person puts in every round, and what it pays. See backend/app/betting.py. */
-export type ChessBet = {
-  stake: number
-  /** Against the computer: the house pays a win. */
-  house: boolean
-  /** The sides that have agreed to the stake. */
-  accepted: Color[]
-  /** True while the stakes are held for the round in play. */
-  held: boolean
-  /** What winning pays on top of the stake. */
-  win: number
-  /** What the house keeps from a friend game's pot. */
-  fee: number
-  /** BPT each side won (+) or lost (-) in the round that just ended. */
-  result: Partial<Record<Color, number>> | null
-}
+export type ChessBet = Bet<Color>
 
 /** Milliseconds each side had left when the server sent this state, and whose clock is running down. */
 export type ChessClock = { control: number; white: number; black: number; running: Color | null }
