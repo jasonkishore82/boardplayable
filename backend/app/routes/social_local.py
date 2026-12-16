@@ -37,7 +37,53 @@ def are_friends(conn: sqlite3.Connection, a: str, b: str) -> bool:
 
 
 def message_json(row: sqlite3.Row) -> dict[str, Any]:
-    return {"id": row["id"], "sender_id": row["sender_id"], "body": row["body"], "created_at": row["created_at"]}
+    return {
+        "id": row["id"],
+        "sender_id": row["sender_id"],
+        "body": row["body"],
+        "created_at": row["created_at"],
+        "delivered_at": row["delivered_at"],
+        "read_at": row["read_at"],
+    }
+
+
+def mark_delivered(conn: sqlite3.Connection, user_id: str) -> None:
+    """Everything sent to this user so far has reached their app."""
+    conn.execute(
+        "update messages set delivered_at = ? where recipient_id = ? and delivered_at is null", (now_iso(), user_id)
+    )
+
+
+def mark_read(conn: sqlite3.Connection, user_id: str, friend_id: str) -> None:
+    """The user has the chat with this friend open, so the friend's messages are read."""
+    at = now_iso()
+    conn.execute(
+        "update messages set read_at = ?, delivered_at = coalesce(delivered_at, ?) "
+        "where recipient_id = ? and sender_id = ? and read_at is null",
+        (at, at, user_id, friend_id),
+    )
+
+
+def conversations(conn: sqlite3.Connection, user_id: str) -> dict[str, dict[str, Any]]:
+    """For each person this user has messaged: the latest message and how many of theirs are unread."""
+    latest = conn.execute(
+        "select m.* from messages m join ("
+        "  select case when sender_id = ? then recipient_id else sender_id end as other, max(rowid) as rid"
+        "  from messages where sender_id = ? or recipient_id = ? group by other"
+        ") last on last.rid = m.rowid",
+        (user_id, user_id, user_id),
+    ).fetchall()
+    unread = dict(
+        conn.execute(
+            "select sender_id, count(*) from messages where recipient_id = ? and read_at is null group by sender_id",
+            (user_id,),
+        ).fetchall()
+    )
+    out: dict[str, dict[str, Any]] = {}
+    for row in latest:
+        other = row["recipient_id"] if row["sender_id"] == user_id else row["sender_id"]
+        out[other] = {"last": message_json(row), "unread": unread.get(other, 0)}
+    return out
 
 
 @router.get("/friends")
@@ -54,6 +100,8 @@ def list_friends(user: User = Depends(current_user), settings: Settings = Depend
             "order by f.created_at",
             (user.id, user.id),
         ).fetchall()
+        mark_delivered(conn, user.id)
+        chats = conversations(conn, user.id)
     for r in rows:
         mine = r["requester_id"] == user.id
         other = {
@@ -62,13 +110,32 @@ def list_friends(user: User = Depends(current_user), settings: Settings = Depend
             "username": r["addressee_name"] if mine else r["requester_name"],
         }
         if r["status"] == "accepted":
-            friends.append(other)
+            chat = chats.get(other["user_id"], {})
+            friends.append({**other, "last": chat.get("last"), "unread": chat.get("unread", 0)})
         elif mine:
             outgoing.append(other)
         else:
             incoming.append(other)
     friends.sort(key=lambda f: f["username"])
     return {"friends": friends, "incoming": incoming, "outgoing": outgoing}
+
+
+@router.get("/users/search")
+def search_users(
+    q: str = "", user: User = Depends(current_user), settings: Settings = Depends(get_settings)
+) -> list[dict[str, str]]:
+    """Usernames containing what was typed, those starting with it first. For the add-a-friend box."""
+    text = "".join(ch for ch in q.strip().lower() if ch.isalnum() or ch == "_")[:20]
+    if not text:
+        return []
+    pattern = "%" + text.replace("_", "\\_") + "%"
+    with session(settings.local_db_path) as conn:
+        rows = conn.execute(
+            "select id, username from profiles where username like ? escape '\\' and id <> ? "
+            "order by (substr(username, 1, ?) <> ?), length(username), username limit 8",
+            (pattern, user.id, len(text), text),
+        ).fetchall()
+    return [{"user_id": r["id"], "username": r["username"]} for r in rows]
 
 
 @router.post("/friends/request")
@@ -132,6 +199,7 @@ def get_messages(
     with session(settings.local_db_path) as conn:
         if not are_friends(conn, user.id, friend_id):
             raise HTTPException(403, "You can only chat with friends.")
+        mark_read(conn, user.id, friend_id)
         rows = conn.execute(
             "select * from (select rowid as rid, * from messages where "
             "(sender_id = ? and recipient_id = ?) or (sender_id = ? and recipient_id = ?) "
@@ -162,6 +230,8 @@ def send_message(
             (message_id, user.id, friend_id, text, now_iso()),
         )
         if friend_id == BOT_ID:
+            # The test bot answers at once, so it has read the message too.
+            mark_read(conn, BOT_ID, user.id)
             reply_to(conn, user.id)
         row = conn.execute("select * from messages where id = ?", (message_id,)).fetchone()
         return message_json(row)

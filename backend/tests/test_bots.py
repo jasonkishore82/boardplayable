@@ -113,11 +113,11 @@ def play_out(bot_x, bot_o):
     return game.winner
 
 
-@pytest.mark.skipif(not DEFAULT_TABLE.is_file(), reason="jkw Chess Bot model not installed")
+@pytest.mark.skipif(not DEFAULT_TABLE.is_file(), reason="the jkw bot's model is not installed")
 def test_the_real_jkw_model_is_strong():
     random.seed(7)
     bot = make_bot("jkw")
-    assert bot.name == "jkw Chess Bot"
+    assert bot.name == "Hard Bot"
     losses = 0
     for opponent in (EasyBot(), MediumBot()):
         for _ in range(60):

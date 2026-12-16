@@ -19,11 +19,11 @@ def connect(client, room, uid, name):
     return client.websocket_connect(f"/v1/rooms/{room}?token={make_token(uid, name)}")
 
 
-def next_of(ws, kind):
+def next_of(ws, kind, pred=lambda m: True):
     """Read messages until one of the given type arrives."""
     for _ in range(20):
         message = ws.receive_json()
-        if message["type"] == kind:
+        if message["type"] == kind and pred(message):
             return message
     raise AssertionError(f"no {kind} message arrived")
 
@@ -76,7 +76,13 @@ def test_win_then_rematch(client):
                 break
         assert final["winner"] == "X" and final["line"] == [0, 1, 2] and final["scores"]["X"] == 1
 
+        assert final["results"] == ["X"]
+
+        # One player asks, and the next round starts when the other agrees.
         b.send_json({"type": "rematch"})
+        asked = next_of(a, "state", lambda m: m["game"]["rematch_offer"])["game"]
+        assert asked["rematch_offer"] == "O" and asked["round"] == 1 and asked["winner"] == "X"
+        a.send_json({"type": "rematch"})
         fresh = None
         for _ in range(20):
             msg = a.receive_json()
@@ -84,6 +90,7 @@ def test_win_then_rematch(client):
                 fresh = msg["game"]
                 break
         assert fresh["board"] == [None] * 9 and fresh["turn"] == "O"
+        assert fresh["rematch_offer"] is None and fresh["results"] == ["X"]
 
 
 def test_chat_reaches_everyone_and_newcomers_get_history(client):

@@ -10,7 +10,7 @@ export function SetupNotice({ missing }: { missing: string[] }) {
           <Wordmark />
         </header>
         <div className={styles.formWrap}>
-          <h1>Almost there</h1>
+          <h1 className={styles.title}>Missing settings</h1>
           <p className={styles.lede}>
             Add these to <code>frontend/.env.local</code> (or your Vercel project settings), then restart:
           </p>

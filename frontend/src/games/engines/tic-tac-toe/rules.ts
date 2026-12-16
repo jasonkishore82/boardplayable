@@ -13,8 +13,15 @@ export type TttState = {
   /** This round's moves as the mark and square number, e.g. ["X5", "O1"]. */
   history?: string[]
   scores: { X: number; O: number; draw: number }
+  /** How each finished round ended, oldest first. */
+  results?: (Mark | 'draw')[]
+  /** Who has asked for another round, once this one is over. */
+  rematch_offer?: Mark | null
   seats: { X: Seat; O: Seat }
 }
+
+/** The widest the board gets, in pixels. Three squares a side need no more. */
+export const BOARD_SIZE = 600
 
 export function myMark(state: TttState, myId: string | undefined): Mark | null {
   if (!myId) return null
@@ -23,20 +30,44 @@ export function myMark(state: TttState, myId: string | undefined): Mark | null {
   return null
 }
 
-const name = (seat: Seat) => seat?.username ?? 'Player'
+export const otherMark = (mark: Mark): Mark => (mark === 'X' ? 'O' : 'X')
 
-/** One line telling the player what is going on. */
-export function statusLine(state: TttState, myId: string | undefined): string {
-  const mine = myMark(state, myId)
+/** The square played last, 0 to 8, from an entry like "X5". */
+export function lastCell(state: TttState): number | null {
+  const last = state.history?.at(-1)
+  return last ? Number(last.slice(1)) - 1 : null
+}
 
-  if (state.winner === 'draw') return 'It’s a draw.'
-  if (state.winner) {
-    if (mine === state.winner) return 'You won!'
-    return mine ? `${name(state.seats[state.winner])} won.` : `${name(state.seats[state.winner])} won the round.`
+/** How a round ended: "You won", "ada won" or "Draw". */
+export function resultText(winner: Mark | 'draw', seats: TttState['seats'], myId: string | undefined): string {
+  if (winner === 'draw') return 'Draw'
+  const seat = seats[winner]
+  return `${seat && seat.id === myId ? 'You' : (seat?.username ?? winner)} won`
+}
+
+/** "row 2, column 3" */
+export const placeOf = (cell: number) => `row ${Math.floor(cell / 3) + 1}, column ${(cell % 3) + 1}`
+
+/** What a screen reader should hear when the game goes from `before` to `now`. Empty when nothing has changed. */
+export function whatChanged(before: TttState, now: TttState, myId: string | undefined): string {
+  const mine = myMark(now, myId)
+  const full = (state: TttState) => !!state.seats.X && !!state.seats.O
+  const newRound = now.round !== before.round
+  const started = full(now) && (newRound || !full(before))
+  const said: string[] = []
+
+  if (started && !now.winner) said.push(`Round ${now.round} started${mine ? `. You are ${mine}` : ''}`)
+
+  const fresh = (now.history ?? []).slice(newRound ? 0 : (before.history?.length ?? 0))
+  for (const move of fresh) said.push(`${move[0]}, ${placeOf(Number(move.slice(1)) - 1)}`)
+
+  if (now.winner && (newRound || !before.winner)) said.push(resultText(now.winner, now.seats, myId))
+  else if (!now.winner && mine === now.turn && full(now) && (started || fresh.length > 0)) said.push('Your turn')
+
+  if (mine && now.rematch_offer === otherMark(mine) && before.rematch_offer !== now.rematch_offer) {
+    said.push(`${now.seats[otherMark(mine)]?.username ?? 'Your opponent'} wants a rematch`)
   }
-  if (!state.seats.X || !state.seats.O) return 'Waiting for an opponent. Share the invite link.'
-  if (!mine) return `${name(state.seats[state.turn])}’s turn.`
-  return mine === state.turn ? `Your turn. You are ${mine}.` : `Waiting for ${name(state.seats[state.turn])}…`
+  return said.length ? `${said.join('. ')}.` : ''
 }
 
 /** Whether this player can take this square right now. */

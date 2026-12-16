@@ -341,3 +341,146 @@ a.row:hover {
   background: var(--surface);
   color: var(--text-faint);
 }
+
+/* ---------- Chat rows: name and time on top, last message (with ticks) and unread count below ---------- */
+
+.side {
+  --unread: #22c55e;
+  --unread-ink: #06240f;
+}
+
+:global([data-theme='light']) .side {
+  --unread: #12a150;
+  --unread-ink: #ffffff;
+}
+
+.rowTop,
+.rowBottom {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.rowTop .rowName {
+  flex: 1;
+}
+
+.rowTime {
+  flex: none;
+  color: var(--text-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.rowTimeHot {
+  color: var(--unread);
+  font-weight: 600;
+}
+
+.rowBottom .rowSub {
+  flex: 1;
+}
+
+.rowSubHot {
+  color: var(--text);
+}
+
+.rowTicks {
+  margin-right: 4px;
+  vertical-align: -1px;
+}
+
+.unread {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  background: var(--unread);
+  border-radius: 999px;
+  color: var(--unread-ink);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Search results under the add-a-friend box ---------- */
+
+.addField input::-webkit-search-cancel-button {
+  cursor: pointer;
+}
+
+.results {
+  margin-top: var(--space-2);
+  padding: 4px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.resultsNote {
+  margin: 0;
+  padding: 10px 12px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.resultList {
+  display: grid;
+  gap: 2px;
+  max-height: 280px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.result {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 6px 6px 6px 8px;
+  border-radius: 10px;
+}
+
+.result:hover {
+  background: var(--surface-sunken);
+}
+
+.resultName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resultName mark {
+  background: none;
+  color: var(--text);
+  font-weight: 700;
+}
+
+.resultLink {
+  padding: 7px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.resultLink:hover {
+  background: var(--surface-sunken);
+}
+
+.resultState {
+  flex: none;
+  color: var(--text-faint);
+  font-size: 12.5px;
+}

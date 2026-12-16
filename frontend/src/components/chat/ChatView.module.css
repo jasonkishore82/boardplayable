@@ -322,3 +322,223 @@
     transform: none;
   }
 }
+
+/* ---------- Ticks: grey while sent or delivered, green once read ---------- */
+
+.ticks {
+  display: inline-flex;
+  align-items: center;
+  color: var(--chat-tick, var(--text-faint));
+}
+
+.ticksRead {
+  color: var(--chat-tick-read, #22c55e);
+}
+
+/* ---------- The messenger look, for chats between friends ---------- */
+
+.messenger {
+  --chat-wall: #0d1117;
+  --chat-wall-dot: rgb(255 255 255 / 0.045);
+  --chat-in: #202533;
+  --chat-out: #2f2556;
+  --chat-in-ink: #e9edef;
+  --chat-meta: rgb(233 237 239 / 0.6);
+  --chat-tick: rgb(233 237 239 / 0.6);
+  --chat-tick-read: #3ddc84;
+  --chat-pill: #1b2030;
+  --chat-composer: #151a24;
+  --chat-field: #232a38;
+}
+
+:global([data-theme='light']) .messenger {
+  --chat-wall: #efeae2;
+  --chat-wall-dot: rgb(0 0 0 / 0.05);
+  --chat-in: #ffffff;
+  --chat-out: #e4dcff;
+  --chat-in-ink: #111b21;
+  --chat-meta: #667781;
+  --chat-tick: #8696a0;
+  --chat-tick-read: #12a150;
+  --chat-pill: #ffffff;
+  --chat-composer: #f0f2f5;
+  --chat-field: #ffffff;
+}
+
+.messenger .log {
+  gap: 0;
+  padding: var(--space-3) clamp(12px, 5%, 56px) var(--space-4);
+  background-color: var(--chat-wall);
+  background-image: radial-gradient(var(--chat-wall-dot) 1.2px, transparent 1.4px),
+    radial-gradient(var(--chat-wall-dot) 1.2px, transparent 1.4px);
+  background-position: 0 0, 11px 11px;
+  background-size: 22px 22px;
+}
+
+.messenger .empty {
+  padding: 6px 12px;
+  background: var(--chat-pill);
+  border-radius: 8px;
+  box-shadow: 0 1px 1px rgb(0 0 0 / 0.12);
+  color: var(--chat-meta);
+  font-size: 13px;
+}
+
+/* "Today", "Yesterday"…: a small pill in the middle that the messages scroll under. */
+.day {
+  position: sticky;
+  top: 4px;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  margin: 12px 0 8px;
+  pointer-events: none;
+}
+
+.day span {
+  padding: 5px 12px;
+  background: var(--chat-pill);
+  border-radius: 8px;
+  box-shadow: 0 1px 1px rgb(0 0 0 / 0.12);
+  color: var(--chat-meta);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.bubbleRow {
+  display: flex;
+  max-width: min(78%, 560px);
+  margin-top: 2px;
+}
+
+.bubbleRow.tail {
+  margin-top: 10px;
+}
+
+.bubbleRow.mine {
+  align-self: flex-end;
+}
+
+.bubble {
+  position: relative;
+  min-width: 0;
+  padding: 6px 8px 8px 9px;
+  background: var(--chat-in);
+  border-radius: 8px;
+  box-shadow: 0 1px 0.5px rgb(0 0 0 / 0.13);
+  color: var(--chat-in-ink);
+  font-size: 14.5px;
+}
+
+.mine .bubble {
+  background: var(--chat-out);
+}
+
+/* The little tail on the first bubble of each run: top left for theirs, top right for yours. */
+.tail .bubble {
+  border-top-left-radius: 0;
+}
+
+.tail.mine .bubble {
+  border-top-left-radius: 8px;
+  border-top-right-radius: 0;
+}
+
+.tail .bubble::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -8px;
+  width: 8px;
+  height: 13px;
+  background: var(--chat-in);
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+}
+
+.tail.mine .bubble::before {
+  right: -8px;
+  left: auto;
+  background: var(--chat-out);
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+
+.messenger .author {
+  display: block;
+  margin-bottom: 1px;
+}
+
+.text {
+  margin: 0;
+  line-height: 1.38;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Room at the end of the last line for the time (and ticks), so short messages keep them on the same line. */
+.spacer,
+.spacerTicks {
+  display: inline-block;
+  width: 58px;
+  height: 1px;
+}
+
+.spacerTicks {
+  width: 78px;
+}
+
+.meta {
+  position: absolute;
+  right: 8px;
+  bottom: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--chat-meta);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* The composer: a bar with the emoji button and a rounded field, and a round send button. */
+.messenger .composer {
+  align-items: center;
+  padding: 8px 12px;
+  background: var(--chat-composer);
+  border-top: 0;
+}
+
+.messenger .emojiButton {
+  background: none;
+  border-color: transparent;
+  border-radius: 50%;
+}
+
+.messenger .input {
+  min-height: 42px;
+  padding: 10px 16px;
+  background: var(--chat-field);
+  border: 0;
+  border-radius: 21px;
+}
+
+.messenger .input:focus-visible {
+  box-shadow: 0 0 0 2px var(--focus);
+}
+
+.messenger .send {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+
+.messenger .below {
+  min-height: 0;
+  margin: 0;
+  padding: 0 16px;
+  background: var(--chat-composer);
+}
+
+.messenger .below p {
+  padding-bottom: 6px;
+}

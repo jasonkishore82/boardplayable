@@ -1,10 +1,10 @@
-import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { Piece } from './Piece'
 import { isDark, pieceName, squaresInOrder, type ChessState } from './rules'
 import styles from './Chess.module.css'
 
 type Props = {
-  game: Pick<ChessState, 'board' | 'last' | 'check' | 'history' | 'legal'>
+  game: Pick<ChessState, 'board' | 'last' | 'check' | 'history'>
   /** Draw black at the bottom (when you are playing black). */
   flipped: boolean
   selected: string | null
@@ -12,6 +12,10 @@ type Props = {
   targets: string[]
   /** Whether the player may pick this square right now. */
   enabled: (square: string) => boolean
+  /** Whether the piece here may be picked up and dragged. */
+  movable?: (square: string) => boolean
+  /** The move waiting to be played when the other side has moved. */
+  premove?: { from: string; to: string } | null
   onSquare: (square: string) => void
 }
 
@@ -54,7 +58,7 @@ function slide(board: HTMLElement, from: string, to: string) {
   }
 }
 
-export function Board({ game, flipped, selected, targets, enabled, onSquare }: Props) {
+export function Board({ game, flipped, selected, targets, enabled, movable, premove, onSquare }: Props) {
   const [drag, setDrag] = useState<Drag | null>(null)
   // A press on a piece selects it at once (so a drag starts from a selected piece). The click that follows must not
   // select it a second time, which would deselect it.
@@ -81,7 +85,7 @@ export function Board({ game, flipped, selected, targets, enabled, onSquare }: P
   }, [ply, game])
 
   function pressStart(event: PointerEvent<HTMLButtonElement>, square: string) {
-    if (event.button !== 0 || !game.board[square] || !game.legal[square] || !enabled(square)) return
+    if (event.button !== 0 || !game.board[square] || !movable?.(square)) return
     if (square !== selected) onSquare(square)
     skipClick.current = true
     event.currentTarget.setPointerCapture(event.pointerId)
@@ -121,60 +125,112 @@ export function Board({ game, flipped, selected, targets, enabled, onSquare }: P
     }
   }
 
+  // The board is one stop for the Tab key; the arrow keys move between its squares. After a click they don't: they then
+  // step through the moves, as they do everywhere else on the page (useArrowKeys in index.tsx).
+  const squares = squaresInOrder(flipped)
+  const [cursor, setCursor] = useState(flipped ? 'e7' : 'e2')
+  const byPointer = useRef(false)
+
+  function moveCursor(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    if (event.key === 'Enter' || event.key === ' ') byPointer.current = false
+    if (byPointer.current) return
+    const at = squares.indexOf(cursor)
+    const column = at % 8
+    const next = {
+      ArrowLeft: column > 0 ? at - 1 : at,
+      ArrowRight: column < 7 ? at + 1 : at,
+      ArrowUp: at >= 8 ? at - 8 : at,
+      ArrowDown: at < 56 ? at + 8 : at,
+      Home: at - column,
+      End: at - column + 7,
+    }[event.key]
+    if (next === undefined) return
+    event.preventDefault()
+    boardRef.current?.querySelector<HTMLElement>(`[data-square="${squares[next]}"]`)?.focus()
+  }
+
   const dragging = drag?.moved ? drag : null
   const dragged = dragging ? game.board[dragging.from] : undefined
 
   return (
-    <div className={styles.board} role="group" aria-label="Chess board" ref={boardRef}>
-      {squaresInOrder(flipped).map((square, index) => {
-        const piece = game.board[square]
-        const target = targets.includes(square)
-        const classes = [
-          styles.square,
-          isDark(square) ? styles.dark : styles.light,
-          square === selected && styles.selected,
-          game.last?.includes(square) && styles.last,
-          square === game.check && styles.check,
-          target && styles.target,
-          target && piece && styles.capture,
-          enabled(square) && styles.open,
-          dragging?.from === square && styles.dragging,
-        ]
-        return (
-          <button
-            key={square}
-            type="button"
-            className={classes.filter(Boolean).join(' ')}
-            data-square={square}
-            disabled={!enabled(square)}
-            onPointerDown={(event) => pressStart(event, square)}
-            onPointerMove={pressMove}
-            onPointerUp={(event) => pressEnd(event, false)}
-            onPointerCancel={(event) => pressEnd(event, true)}
-            onClick={() => {
-              if (skipClick.current) {
-                skipClick.current = false
-                return
-              }
-              onSquare(square)
-            }}
-            aria-label={`${square}, ${piece ? pieceName(piece) : 'empty'}${target ? ', you can move here' : ''}`}
-            aria-pressed={square === selected}
-          >
-            {index % 8 === 0 && (
-              <span className={[styles.coord, styles.rank].join(' ')} aria-hidden="true">
-                {square[1]}
-              </span>
-            )}
-            {index >= 56 && (
-              <span className={[styles.coord, styles.file].join(' ')} aria-hidden="true">
-                {square[0]}
-              </span>
-            )}
-            {piece && <Piece piece={piece} />}
-          </button>
-        )
-      })}
+    <div
+      className={styles.board}
+      role="grid"
+      aria-label="Chess board"
+      ref={boardRef}
+      onKeyDown={moveCursor}
+      onPointerDownCapture={() => {
+        byPointer.current = true
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) byPointer.current = false
+      }}
+    >
+      {[0, 1, 2, 3, 4, 5, 6, 7].map((row) => (
+        <div key={row} role="row" className={styles.row}>
+          {squares.slice(row * 8, row * 8 + 8).map((square, column) => {
+            const piece = game.board[square]
+            const target = targets.includes(square)
+            const open = enabled(square)
+            const classes = [
+              styles.square,
+              isDark(square) ? styles.dark : styles.light,
+              square === selected && styles.selected,
+              game.last?.includes(square) && styles.last,
+              (square === premove?.from || square === premove?.to) && styles.premove,
+              square === game.check && styles.check,
+              target && styles.target,
+              target && piece && styles.capture,
+              open && styles.open,
+              dragging?.from === square && styles.dragging,
+            ]
+            const notes = [
+              square === game.check && 'in check',
+              target && 'you can move here',
+              square === premove?.to && 'your planned move',
+            ]
+            return (
+              <div key={square} role="gridcell" className={styles.cell}>
+                <button
+                  type="button"
+                  className={classes.filter(Boolean).join(' ')}
+                  data-square={square}
+                  // Squares that can't be played stay reachable, so the whole position can be read with the arrow keys.
+                  tabIndex={square === cursor ? 0 : -1}
+                  aria-disabled={!open}
+                  onFocus={() => setCursor(square)}
+                  onPointerDown={(event) => pressStart(event, square)}
+                  onPointerMove={pressMove}
+                  onPointerUp={(event) => pressEnd(event, false)}
+                  onPointerCancel={(event) => pressEnd(event, true)}
+                  onClick={() => {
+                    if (skipClick.current) {
+                      skipClick.current = false
+                      return
+                    }
+                    if (open) onSquare(square)
+                  }}
+                  aria-label={[square, piece ? pieceName(piece) : 'empty', ...notes].filter(Boolean).join(', ')}
+                  aria-pressed={square === selected || undefined}
+                >
+                  {column === 0 && (
+                    <span className={[styles.coord, styles.rank].join(' ')} aria-hidden="true">
+                      {square[1]}
+                    </span>
+                  )}
+                  {row === 7 && (
+                    <span className={[styles.coord, styles.file].join(' ')} aria-hidden="true">
+                      {square[0]}
+                    </span>
+                  )}
+                  {piece && <Piece piece={piece} />}
+                </button>
+              </div>
+            )
+          })}
+        </div>
+      ))}
       {dragging && dragged && (
         <span
           className={styles.ghost}

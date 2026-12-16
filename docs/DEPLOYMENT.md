@@ -174,7 +174,7 @@ need only plain HTTP and work fine here.
 - Create an account. The confirmation email links back to `boardplayable.site`, not localhost.
   (If it doesn't, fix the Site URL in Supabase.)
 - After signing in you land on Games.
-- Forgot password sends an email; the link opens `/reset-password`.
+- Forgot password emails a 6-digit code; entering it with a new password signs you in.
 - `https://api.boardplayable.site/health` returns ok.
 - Auth emails arrive from `noreply@boardplayable.site` and show as delivered in Resend.
 - In the browser console on the live site, there are no CORS errors calling the API.

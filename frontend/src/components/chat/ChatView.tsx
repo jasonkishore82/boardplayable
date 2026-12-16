@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { initials } from '../../lib/initials'
 import { Avatar } from '../Avatar'
 import styles from './ChatView.module.css'
@@ -14,7 +14,11 @@ export type ChatLine = {
   avatar?: string[]
   /** A note from the room rather than a person, shown centred with its time, e.g. "Game 2 started · 20:41". */
   system?: boolean
+  /** Your own messages in a direct chat: one grey tick when sent, two grey once delivered, two green once read. */
+  status?: Receipt
 }
+
+export type Receipt = 'sent' | 'delivered' | 'read'
 
 type Props = {
   /** Accessible name for the conversation, e.g. "Chat with ada". */
@@ -29,6 +33,51 @@ type Props = {
   note?: string
   /** Ready-made messages offered in the emoji panel, sent with one tap (e.g. "Good game!" in a game room). */
   quickReplies?: string[]
+  /** "messenger" is the friend chat: bubbles with tails on a patterned wallpaper, a divider for each day, and the
+   *  time and ticks tucked into the bubble. "room" (the default) is the compact in-game chat. */
+  look?: 'room' | 'messenger'
+}
+
+/** Messages from the same person this close together share one tail and sit closer. */
+const GROUP_MS = 5 * 60_000
+
+function dayKey(at: string): string {
+  const d = new Date(at)
+  return Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
+}
+
+/** "Today", "Yesterday", a weekday within the last week, then a date. */
+export function dayLabel(at: string, now = new Date()): string {
+  const d = new Date(at)
+  if (Number.isNaN(d.getTime())) return ''
+  const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
+  const days = Math.round((start(now) - start(d)) / 86_400_000)
+  if (days === 0) return 'Today'
+  if (days === 1) return 'Yesterday'
+  if (days > 1 && days < 7) return d.toLocaleDateString([], { weekday: 'long' })
+  return d.toLocaleDateString([], {
+    day: 'numeric',
+    month: 'long',
+    ...(d.getFullYear() !== now.getFullYear() && { year: 'numeric' }),
+  })
+}
+
+const RECEIPT_TEXT: Record<Receipt, string> = { sent: 'Sent', delivered: 'Delivered', read: 'Read' }
+
+/** WhatsApp-style ticks: one for sent, two for delivered, two in green for read. */
+export function Ticks({ status, className }: { status: Receipt; className?: string }) {
+  return (
+    <span className={[styles.ticks, status === 'read' && styles.ticksRead, className].filter(Boolean).join(' ')}>
+      <svg width={status === 'sent' ? 12 : 17} height="11" viewBox={status === 'sent' ? '0 0 12 11' : '0 0 17 11'} aria-hidden="true" focusable="false">
+        {status === 'sent' ? (
+          <path d="M1.5 6l3 3 6-7.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        ) : (
+          <path d="M1.5 6l3 3 6-7.5M7.2 8.4l.6.6 6-7.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        )}
+      </svg>
+      <span className={styles.visuallyHidden}>{RECEIPT_TEXT[status]}</span>
+    </span>
+  )
 }
 
 const EMOJI = [
@@ -54,7 +103,9 @@ export function ChatView({
   disabled,
   note,
   quickReplies,
+  look = 'room',
 }: Props) {
+  const messenger = look === 'messenger'
   const inputId = useId()
   const [text, setText] = useState('')
   const [picking, setPicking] = useState(false)
@@ -135,7 +186,7 @@ export function ChatView({
   }
 
   return (
-    <div className={styles.chat}>
+    <div className={[styles.chat, messenger && styles.messenger].filter(Boolean).join(' ')}>
       <div
         ref={logRef}
         className={styles.log}
@@ -146,7 +197,49 @@ export function ChatView({
         onScroll={onScroll}
       >
         {lines.length === 0 && emptyText && <p className={styles.empty}>{emptyText}</p>}
-        {lines.map((line) => {
+        {lines.map((line, i) => {
+          if (messenger) {
+            const prev = lines[i - 1]
+            const newDay = !prev || dayKey(prev.at) !== dayKey(line.at)
+            const joined =
+              !newDay &&
+              !prev.system &&
+              prev.mine === line.mine &&
+              prev.author === line.author &&
+              new Date(line.at).getTime() - new Date(prev.at).getTime() < GROUP_MS
+            return (
+              <Fragment key={line.id}>
+                {newDay && (
+                  <p className={styles.day}>
+                    <span>{dayLabel(line.at)}</span>
+                  </p>
+                )}
+                {line.system ? (
+                  <p className={styles.day}>
+                    <span>{line.body}</span>
+                  </p>
+                ) : (
+                  <div
+                    className={[styles.bubbleRow, line.mine && styles.mine, joined ? styles.joined : styles.tail]
+                      .filter(Boolean)
+                      .join(' ')}
+                  >
+                    <div className={styles.bubble}>
+                      {!line.mine && line.author && !joined && <span className={styles.author}>{line.author}</span>}
+                      <p className={styles.text}>
+                        {line.body}
+                        <span className={line.status ? styles.spacerTicks : styles.spacer} aria-hidden="true" />
+                      </p>
+                      <span className={styles.meta}>
+                        <time dateTime={line.at}>{time(line.at)}</time>
+                        {line.mine && line.status && <Ticks status={line.status} />}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </Fragment>
+            )
+          }
           if (line.system) {
             return (
               <p key={line.id} className={styles.system}>

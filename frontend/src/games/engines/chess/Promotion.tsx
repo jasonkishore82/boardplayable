@@ -1,7 +1,8 @@
-import { useEffect, useRef } from 'react'
+import { useRef } from 'react'
 import { Piece } from './Piece'
 import type { Color } from './rules'
 import styles from './Chess.module.css'
+import { useModal } from './useModal'
 
 const CHOICES = [
   { letter: 'q', name: 'Queen' },
@@ -23,18 +24,7 @@ type Props = {
 // It covers the element it is placed in, which must be positioned (the flat board's area, or the 3D stage).
 export function PromotionPicker({ color, onPick, onCancel }: Props) {
   const card = useRef<HTMLDivElement>(null)
-  const cancel = useRef(onCancel)
-  cancel.current = onCancel
-
-  // Focus the first choice so the keyboard can act at once, and let Escape close the pop-up.
-  useEffect(() => {
-    card.current?.querySelector('button')?.focus()
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') cancel.current()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [])
+  useModal(card, onCancel)
 
   return (
     <div

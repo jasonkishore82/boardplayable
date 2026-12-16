@@ -1,4 +1,4 @@
-// Phone-as-controller relay for the gyro games (Free Flight, Cricket nets, Bowling, Badminton, Dogfight). Development only (`vite` / `npm run dev`).
+// Phone-as-controller relay for the gyro games (Free Flight, Cricket nets, Bowling, Badminton, Race Car X, Dogfight). Development only (`vite` / `npm run dev`).
 //
 // Phones only share motion sensors with secure (https) pages, but the app itself runs on plain http, so the relay
 // listens on two extra ports:
@@ -24,7 +24,7 @@ export const PHONE_PORT = 5180;
 export const GAME_PORT = 5181;
 const WS_PATH = '/gyro-ws';
 const ROOM_RE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$/;
-const GAMES = new Set(['free-flight', 'cricket', 'bowling', 'badminton', 'dogfight']);
+const GAMES = new Set(['free-flight', 'cricket', 'bowling', 'badminton', 'race-car-x', 'dogfight']);
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CONTROLLERS_DIR = path.join(here, '..', 'controllers');
@@ -87,10 +87,11 @@ function createRelay() {
   wss.on('connection', (ws, req, side) => {
     ws.role = 'unknown';
     ws.room = null;
-    ws.alive = true;
-    ws.on('pong', () => { ws.alive = true; });
+    ws.missed = 0;
+    ws.on('pong', () => { ws.missed = 0; });
     const who = req.socket.remoteAddress;
     ws.on('message', (raw) => {
+      ws.missed = 0; // any traffic proves the socket is alive
       let msg;
       try { msg = JSON.parse(raw); } catch { return; }
       if (msg.type === 'hello') {
@@ -129,11 +130,12 @@ function createRelay() {
   });
 
   // Drop sockets that stopped answering (phone locked, tab closed, Wi-Fi lost), so a game never shows a phone that
-  // isn't really there.
+  // isn't really there. Phone Wi-Fi stalls for a few seconds now and then, so only a socket silent for three beats
+  // (~15 s) is dropped; one late pong mid-game must not cut the controller.
   const beat = setInterval(() => {
     for (const c of wss.clients) {
-      if (!c.alive) { c.terminate(); continue; }
-      c.alive = false;
+      if (c.missed >= 3) { c.terminate(); continue; }
+      c.missed += 1;
       if (c.readyState === 1) c.ping();
     }
   }, 5000);
@@ -235,7 +237,7 @@ export default function controllerRelay() {
 
       server.httpServer?.once('listening', () => {
         setTimeout(() => {
-          console.log('\n  Phone controllers (Free Flight, Cricket nets, Bowling, Badminton, Dogfight): scan the QR code on the game\'s menu.');
+          console.log('\n  Phone controllers (Free Flight, Cricket nets, Bowling, Badminton, Race Car X, Dogfight): scan the QR code on the game\'s menu.');
           for (const ip of ips) console.log(`  Controller pages:  https://${ip}:${PHONE_PORT}/controller/<game>.html`);
           console.log('  Self-signed certificate: on the phone choose "Advanced" / "Show Details" and continue.\n');
         }, 50);

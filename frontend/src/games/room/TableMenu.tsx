@@ -7,10 +7,12 @@ type Props = {
   items: MenuItem[]
   /** True while a file is being saved. The button waits until it is done. */
   busy: boolean
+  /** Opens below the button instead of above it, when the button is near the top of the page. */
+  down?: boolean
 }
 
-/** The "⋯" button at the foot of the column, opening upward: the things you need now and then, such as saving a picture of the board. */
-export function TableMenu({ items, busy }: Props) {
+/** The "⋯" button in the column: the things you need now and then, such as saving a picture of the board. */
+export function TableMenu({ items, busy, down }: Props) {
   const [open, setOpen] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
@@ -40,7 +42,14 @@ export function TableMenu({ items, busy }: Props) {
   }
 
   return (
-    <div className={styles.menuWrap} ref={wrap}>
+    <div
+      className={styles.menuWrap}
+      ref={wrap}
+      onBlur={(event) => {
+        // Tabbing past the last item closes it.
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false)
+      }}
+    >
       <button
         ref={button}
         type="button"
@@ -58,7 +67,7 @@ export function TableMenu({ items, busy }: Props) {
         </svg>
       </button>
       {open && (
-        <div className={styles.menu}>
+        <div className={styles.menu} data-down={down ? '' : undefined}>
           {items.map((item) => (
             <button key={item.label} type="button" className={styles.menuItem} onClick={choose(item.onClick)}>
               {item.label}

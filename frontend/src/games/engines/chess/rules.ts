@@ -9,7 +9,8 @@ export type ChessState = {
   /** Square name ("e4") to piece letter. Capitals are white: K Q R B N P. */
   board: Record<string, string>
   turn: Color
-  winner: Color | 'draw' | null
+  /** "aborted" is a game called off before both sides had moved. It counts for nothing. */
+  winner: Color | 'draw' | 'aborted' | null
   reason: string | null
   /** From square to the squares that piece may move to. Empty once the game is over. */
   legal: Record<string, string[]>
@@ -29,6 +30,12 @@ export type ChessState = {
   live?: boolean
   /** The chess clock, or null when the game has no clock. Missing from older servers. */
   clock?: ChessClock | null
+  /** The side waiting for an answer to its draw offer. Missing from older servers, which know none of the next three. */
+  draw_offer?: Color | null
+  /** Once the game is over, the side that has asked for another. */
+  rematch_offer?: Color | null
+  /** True once a move has been taken back. */
+  unrated?: boolean
 }
 
 /** Milliseconds each side had left when the server sent this state, and whose clock is running down. */
@@ -135,6 +142,7 @@ const cap = (text: string) => text[0].toUpperCase() + text.slice(1)
 export function statusLine(state: ChessState, myId: string | undefined): string {
   const mine = myColor(state, myId)
 
+  if (state.winner === 'aborted') return 'Game aborted.'
   if (state.winner === 'draw') return state.reason ? `Draw by ${state.reason}.` : 'Draw.'
   if (state.winner) {
     const by = state.reason === 'timeout' ? ' on time' : state.reason ? ` by ${state.reason}` : ''

@@ -6,14 +6,16 @@ type Props = {
   onChatOpen: (open: boolean) => void
   /** Messages that arrived while the chat was not showing. */
   unread: number
-  /** The moves. */
+  /** The side panel's name, such as "Moves". */
+  title: string
+  /** The side panel: the moves in chess, the rounds in tic-tac-toe. */
   panel: ReactNode
-  /** Null when there is nobody to chat with; the moves then get a plain heading instead of tabs. */
+  /** Null when there is nobody to chat with; the side panel then gets a plain heading instead of tabs. */
   chat: ReactNode
 }
 
-/** The moves and the chat, one at a time, in the column beside the board. */
-export function SideTabs({ chatOpen, onChatOpen, unread, panel, chat }: Props) {
+/** The side panel and the chat, one at a time, in the column beside the board. */
+export function SideTabs({ chatOpen, onChatOpen, unread, title, panel, chat }: Props) {
   const id = useId()
   const list = useRef<HTMLDivElement>(null)
 
@@ -21,7 +23,7 @@ export function SideTabs({ chatOpen, onChatOpen, unread, panel, chat }: Props) {
     return (
       <section className={styles.tabPanel} aria-labelledby={`${id}-moves`}>
         <h2 id={`${id}-moves`} className={styles.tabHeading}>
-          Moves
+          {title}
         </h2>
         {panel}
       </section>
@@ -55,7 +57,7 @@ export function SideTabs({ chatOpen, onChatOpen, unread, panel, chat }: Props) {
   return (
     <>
       <div className={styles.tabs} role="tablist" aria-label="Game panel" ref={list} onKeyDown={onKeyDown}>
-        {tab('moves', !chatOpen, 'Moves')}
+        {tab('moves', !chatOpen, title)}
         {tab(
           'chat',
           chatOpen,

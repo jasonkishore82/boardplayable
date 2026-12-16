@@ -16,13 +16,11 @@ export type AppSession = {
   user: AppUser
 }
 
-export type AuthEvent = 'PASSWORD_RECOVERY'
-
 export interface AuthBackend {
   kind: 'supabase' | 'local'
   getSession(): Promise<AppSession | null>
   /** Called whenever the session changes. Returns an unsubscribe function. */
-  onChange(callback: (session: AppSession | null, event?: AuthEvent) => void): () => void
+  onChange(callback: (session: AppSession | null) => void): () => void
   signInWithPassword(email: string, password: string): Promise<void>
   /** Start playing at once with a temporary name. No email, no password. */
   signInAsGuest(): Promise<void>
@@ -36,6 +34,9 @@ export interface AuthBackend {
   deleteAccount(): Promise<void>
   /** `chessRating` is the Elo rating, or null before the first rated chess game. */
   getStats(): Promise<{ played: number; won: number; chessRating: number | null }>
-  requestPasswordReset(email: string): Promise<void>
-  setPassword(password: string): Promise<void>
+  /** Forgot password, step 1: emails a 6-digit reset code if the address has an account. In local mode it also
+   *  returns the code so it can be shown on screen. */
+  requestPasswordReset(email: string): Promise<{ devCode?: string }>
+  /** Forgot password, step 2: checks the code, saves the new password and signs the user in with it. */
+  resetPassword(email: string, code: string, password: string): Promise<void>
 }

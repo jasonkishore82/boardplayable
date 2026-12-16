@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../../auth/AuthProvider'
 import { Avatar } from '../../components/Avatar'
 import { BackArrow } from '../../games/room/BackArrow'
-import { ChatView, type ChatLine } from '../../components/chat/ChatView'
+import { ChatView, type ChatLine, type Receipt } from '../../components/chat/ChatView'
 import { ApiError } from '../../lib/http'
 import { social } from '../../lib/social'
 import type { ChatMessage, Friend } from '../../lib/socialTypes'
@@ -10,8 +10,11 @@ import styles from './ChatPanel.module.css'
 
 const POLL_MS = 3000
 
-const sameThread = (a: ChatMessage[] | null, b: ChatMessage[]) =>
-  a !== null && a.length === b.length && a.at(-1)?.id === b.at(-1)?.id
+/** Same messages with the same ticks, so a check that found nothing new doesn't redraw the chat. */
+const signature = (list: ChatMessage[]) => list.map((m) => `${m.id}:${m.deliveredAt ? 1 : 0}${m.readAt ? 1 : 0}`).join()
+const sameThread = (a: ChatMessage[] | null, b: ChatMessage[]) => a !== null && signature(a) === signature(b)
+
+export const receipt = (m: ChatMessage): Receipt => (m.readAt ? 'read' : m.deliveredAt ? 'delivered' : 'sent')
 
 // One-to-one chat with a friend. Checks for new messages every few seconds while the tab is visible.
 export function ChatPanel({ friend, onBack }: { friend: Friend; onBack: () => void }) {
@@ -55,9 +58,10 @@ export function ChatPanel({ friend, onBack }: { friend: Friend; onBack: () => vo
       (messages ?? []).map((m) => ({
         id: m.id,
         mine: m.senderId === user?.id,
-        author: m.senderId === user?.id ? null : friend.username,
+        author: null,
         body: m.body,
         at: m.createdAt,
+        status: m.senderId === user?.id ? receipt(m) : undefined,
       })),
     [messages, user?.id, friend.username],
   )
@@ -81,6 +85,7 @@ export function ChatPanel({ friend, onBack }: { friend: Friend; onBack: () => vo
       </header>
       <div className={styles.body}>
         <ChatView
+          look="messenger"
           label={`Chat with ${friend.username}`}
           lines={lines}
           onSend={send}

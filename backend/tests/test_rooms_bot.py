@@ -35,13 +35,20 @@ def next_of(ws, kind, pred=lambda m: True):
     raise AssertionError(f"no {kind} message arrived")
 
 
-def test_the_bot_takes_the_o_seat_and_greets(client):
+def test_the_bot_takes_the_o_seat_and_says_nothing(client):
     with connect(client, "tic-tac-toe:b1", bot="easy") as ws:
         seats = next_of(ws, "state")["game"]["seats"]
         assert seats["X"]["username"] == "ada"
         assert seats["O"]["username"] == "Easy Bot"
-        chat = next_of(ws, "chat")
-        assert chat["username"] == "Easy Bot" and chat["from"] == "bot-easy"
+        ws.send_json({"type": "chat", "text": "hello"})
+        assert next_of(ws, "chat")["text"] == "hello"  # nothing from the bot came before it
+
+
+def test_the_bot_opens_when_the_player_picks_o(client):
+    with client.websocket_connect(f"/v1/rooms/tic-tac-toe:b10?token={make_token('a', 'ada')}&bot=easy&seat=O") as ws:
+        game = next_of(ws, "state", lambda m: "X" in m["game"]["board"])["game"]
+        assert game["seats"]["O"]["username"] == "ada" and game["seats"]["X"]["username"] == "Easy Bot"
+        assert game["turn"] == "O"
 
 
 def test_the_bot_answers_each_move(client):
@@ -64,9 +71,7 @@ def test_a_whole_game_against_the_bot_ends(client):
             ws.send_json({"type": "move", "cell": empty[0]})
             game = next_of(ws, "state", lambda m: m["game"]["turn"] == "X" or m["game"]["winner"])["game"]
         assert game["winner"] in ("X", "O", "draw")
-        # Whoever ended it, the bot says good game.
-        bye = next_of(ws, "chat", lambda m: m["from"] == "bot-easy" and "Good game" in m["text"])
-        assert bye["username"] == "Easy Bot"
+        assert game["results"] == [game["winner"]]
 
 
 def test_the_human_cannot_play_the_bots_turn(client, monkeypatch):
@@ -83,7 +88,7 @@ def test_the_human_cannot_play_the_bots_turn(client, monkeypatch):
 def test_the_custom_bot_uses_its_model(client):
     with connect(client, "tic-tac-toe:b5", bot="jkw") as ws:
         seats = next_of(ws, "state")["game"]["seats"]
-        assert seats["O"]["username"] == "jkw Chess Bot"
+        assert seats["O"]["username"] == "Hard Bot"
         ws.send_json({"type": "move", "cell": 0})
         game = next_of(ws, "state", lambda m: "O" in m["game"]["board"])["game"]
         # Its table gives square 8 the only positive value for the position "M" at 8 ... unseen here,

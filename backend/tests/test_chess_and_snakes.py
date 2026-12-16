@@ -170,6 +170,7 @@ def test_chess_room_seats_moves_and_rematch_swaps_colours(client):  # noqa: F811
         a.send_json({"type": "resign"})
         assert next_of(b, "state")["game"]["winner"] == "black"
         b.send_json({"type": "rematch"})
+        a.send_json({"type": "rematch"})
         game = next_of(a, "state")["game"]
         while game["round"] != 2:
             game = next_of(a, "state")["game"]

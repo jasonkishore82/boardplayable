@@ -57,9 +57,9 @@ export function FinishSignUpPage() {
           <Wordmark />
         </header>
         <div className={styles.formWrap}>
-          <h1 className={styles.title}>Almost there</h1>
+          <h1 className={styles.title}>Choose a username</h1>
           <p className={styles.lede}>
-            {user?.email} is confirmed. Pick a username your friends will know, and a password.
+            {user?.email} is confirmed. Other players will see your username.
           </p>
           <form className={styles.form} onSubmit={submit} noValidate>
             <TextField

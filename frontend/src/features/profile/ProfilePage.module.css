@@ -1,78 +1,77 @@
-.identity {
-  display: flex;
-  align-items: center;
-  gap: var(--space-5);
-  margin-bottom: var(--space-7);
-  padding: var(--space-5);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-}
-
-/* A curved-square portrait. */
-.avatar {
+/* Settings: one flat panel with a row per setting. Same surfaces and corners as the Games and Profile pages. */
+.page {
   display: grid;
-  place-items: center;
-  flex: none;
-  width: 72px;
-  height: 72px;
-  border-radius: 20px;
-  background: var(--accent);
-  color: var(--accent-text);
-  font-size: 30px;
-  font-weight: 600;
+  gap: var(--space-4);
+  max-width: 960px;
+  padding: var(--space-3) 0 var(--space-7);
 }
 
-.name {
-  font-size: 24px;
-  font-weight: 600;
-  line-height: 1.2;
+.title {
+  font-family: var(--font-brand);
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
 }
 
-.meta {
-  color: var(--text-muted);
-  font-size: 14px;
-}
-
-.stats {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--space-3);
-  margin: 0;
-}
-
-.stat {
-  padding: var(--space-5);
+.panel {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
 
-.stat dt {
-  color: var(--text-muted);
-  font-size: 13px;
+.row {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: var(--space-3) var(--space-5);
+  padding: var(--space-5);
 }
 
-.stat dd {
-  margin: var(--space-1) 0 0;
-  font-size: 32px;
-  font-weight: 600;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
+.row + .row {
+  border-top: 1px solid var(--border);
+}
+
+.rowTitle {
+  color: var(--text);
+  font-size: 16px;
+}
+
+.rowBody {
+  display: grid;
+  gap: var(--space-4);
+  justify-items: start;
 }
 
 .account {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-4);
-  flex-wrap: wrap;
+  width: 100%;
 }
 
-.danger {
-  display: grid;
-  gap: var(--space-4);
-  justify-items: start;
+.who {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.name {
+  font-weight: 600;
+}
+
+.note {
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.note a {
+  color: var(--text);
+  text-underline-offset: 3px;
+}
+
+/* The first press only opens the confirmation, so this is red text and not the full red button. */
+.page .delete {
+  color: var(--danger);
 }
 
 .confirm {
@@ -84,48 +83,21 @@
 
 .actions {
   display: flex;
-  gap: var(--space-3);
   flex-wrap: wrap;
-}
-
-@media (max-width: 480px) {
-  .identity {
-    padding: var(--space-4);
-    gap: var(--space-4);
-  }
-  .avatar {
-    width: 56px;
-    height: 56px;
-    font-size: 24px;
-  }
-  .stat {
-    padding: var(--space-4);
-  }
-  .stat dd {
-    font-size: 26px;
-  }
-}
-
-/* The white sheet the page sits on when there is a backdrop picture behind it. */
-.sheet {
-  padding: var(--space-7);
-  background: #ffffff;
-  border-radius: 28px;
-  box-shadow: 0 24px 60px rgb(0 0 0 / 0.35);
-  color: var(--text);
-}
-
-/* Beside the sidebar the sheet fills the window's height (the page area has 12px above and below it). */
-@media (min-width: 720px) {
-  .sheet {
-    box-sizing: border-box;
-    min-height: calc(100dvh - 2 * var(--space-3));
-  }
+  gap: var(--space-3);
 }
 
 @media (max-width: 719px) {
-  .sheet {
-    padding: var(--space-5) var(--space-4);
-    border-radius: 20px;
+  .page {
+    padding: 0;
+  }
+
+  .title {
+    font-size: 28px;
+  }
+
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-4);
   }
 }

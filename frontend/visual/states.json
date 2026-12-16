@@ -1,0 +1,1497 @@
+{
+ "invite": {
+  "board": {
+   "h8": "r",
+   "g8": "n",
+   "f8": "b",
+   "e8": "k",
+   "d8": "q",
+   "c8": "b",
+   "b8": "n",
+   "a8": "r",
+   "h7": "p",
+   "g7": "p",
+   "f7": "p",
+   "e7": "p",
+   "d7": "p",
+   "c7": "p",
+   "b7": "p",
+   "a7": "p",
+   "h2": "P",
+   "g2": "P",
+   "f2": "P",
+   "e2": "P",
+   "d2": "P",
+   "c2": "P",
+   "b2": "P",
+   "a2": "P",
+   "h1": "R",
+   "g1": "N",
+   "f1": "B",
+   "e1": "K",
+   "d1": "Q",
+   "c1": "B",
+   "b1": "N",
+   "a1": "R"
+  },
+  "turn": "white",
+  "winner": null,
+  "reason": null,
+  "legal": {
+   "g1": [
+    "h3",
+    "f3"
+   ],
+   "b1": [
+    "c3",
+    "a3"
+   ],
+   "h2": [
+    "h3",
+    "h4"
+   ],
+   "g2": [
+    "g3",
+    "g4"
+   ],
+   "f2": [
+    "f3",
+    "f4"
+   ],
+   "e2": [
+    "e3",
+    "e4"
+   ],
+   "d2": [
+    "d3",
+    "d4"
+   ],
+   "c2": [
+    "c3",
+    "c4"
+   ],
+   "b2": [
+    "b3",
+    "b4"
+   ],
+   "a2": [
+    "a3",
+    "a4"
+   ]
+  },
+  "last": null,
+  "check": null,
+  "history": [],
+  "path": [],
+  "round": 1,
+  "scores": {
+   "white": 0,
+   "black": 0,
+   "draw": 0
+  },
+  "live": false,
+  "clock": {
+   "control": 300,
+   "white": 300000,
+   "black": 300000,
+   "running": null
+  },
+  "draw_offer": null,
+  "rematch_offer": null,
+  "unrated": false,
+  "seats": {
+   "white": {
+    "id": "visual-me",
+    "username": "sam",
+    "rating": 1486
+   },
+   "black": null
+  },
+  "rating_change": null
+ },
+ "start": {
+  "board": {
+   "h8": "r",
+   "g8": "n",
+   "f8": "b",
+   "e8": "k",
+   "d8": "q",
+   "c8": "b",
+   "b8": "n",
+   "a8": "r",
+   "h7": "p",
+   "g7": "p",
+   "f7": "p",
+   "e7": "p",
+   "d7": "p",
+   "c7": "p",
+   "b7": "p",
+   "a7": "p",
+   "h2": "P",
+   "g2": "P",
+   "f2": "P",
+   "e2": "P",
+   "d2": "P",
+   "c2": "P",
+   "b2": "P",
+   "a2": "P",
+   "h1": "R",
+   "g1": "N",
+   "f1": "B",
+   "e1": "K",
+   "d1": "Q",
+   "c1": "B",
+   "b1": "N",
+   "a1": "R"
+  },
+  "turn": "white",
+  "winner": null,
+  "reason": null,
+  "legal": {
+   "g1": [
+    "h3",
+    "f3"
+   ],
+   "b1": [
+    "c3",
+    "a3"
+   ],
+   "h2": [
+    "h3",
+    "h4"
+   ],
+   "g2": [
+    "g3",
+    "g4"
+   ],
+   "f2": [
+    "f3",
+    "f4"
+   ],
+   "e2": [
+    "e3",
+    "e4"
+   ],
+   "d2": [
+    "d3",
+    "d4"
+   ],
+   "c2": [
+    "c3",
+    "c4"
+   ],
+   "b2": [
+    "b3",
+    "b4"
+   ],
+   "a2": [
+    "a3",
+    "a4"
+   ]
+  },
+  "last": null,
+  "check": null,
+  "history": [],
+  "path": [],
+  "round": 1,
+  "scores": {
+   "white": 0,
+   "black": 0,
+   "draw": 0
+  },
+  "live": true,
+  "clock": {
+   "control": 300,
+   "white": 300000,
+   "black": 300000,
+   "running": null
+  },
+  "draw_offer": null,
+  "rematch_offer": null,
+  "unrated": false,
+  "seats": {
+   "white": {
+    "id": "visual-me",
+    "username": "sam",
+    "rating": 1486
+   },
+   "black": {
+    "id": "visual-friend",
+    "username": "priya",
+    "rating": 1512
+   }
+  },
+  "rating_change": null
+ },
+ "midgame": {
+  "board": {
+   "g8": "k",
+   "f8": "r",
+   "d8": "q",
+   "c8": "b",
+   "a8": "r",
+   "h7": "p",
+   "g7": "p",
+   "f7": "p",
+   "e7": "n",
+   "b7": "p",
+   "a7": "p",
+   "c6": "p",
+   "d5": "B",
+   "d4": "P",
+   "f3": "N",
+   "b3": "Q",
+   "h2": "P",
+   "g2": "P",
+   "f2": "P",
+   "d2": "N",
+   "b2": "P",
+   "a2": "P",
+   "g1": "K",
+   "e1": "R",
+   "a1": "R"
+  },
+  "turn": "black",
+  "winner": null,
+  "reason": null,
+  "legal": {
+   "g8": [
+    "h8"
+   ],
+   "f8": [
+    "e8"
+   ],
+   "d8": [
+    "e8",
+    "d7",
+    "c7",
+    "d6",
+    "b6",
+    "d5",
+    "a5"
+   ],
+   "c8": [
+    "d7",
+    "e6",
+    "f5",
+    "g4",
+    "h3"
+   ],
+   "a8": [
+    "b8"
+   ],
+   "e7": [
+    "g6",
+    "f5",
+    "d5"
+   ],
+   "c6": [
+    "d5",
+    "c5"
+   ],
+   "h7": [
+    "h6",
+    "h5"
+   ],
+   "g7": [
+    "g6",
+    "g5"
+   ],
+   "b7": [
+    "b6",
+    "b5"
+   ],
+   "a7": [
+    "a6",
+    "a5"
+   ]
+  },
+  "last": [
+   "c4",
+   "d5"
+  ],
+  "check": null,
+  "history": [
+   "e4",
+   "e5",
+   "Nf3",
+   "Nc6",
+   "Bc4",
+   "Bc5",
+   "c3",
+   "Nf6",
+   "d4",
+   "exd4",
+   "cxd4",
+   "Bb4+",
+   "Bd2",
+   "Bxd2+",
+   "Nbxd2",
+   "d5",
+   "exd5",
+   "Nxd5",
+   "Qb3",
+   "Nce7",
+   "O-O",
+   "O-O",
+   "Rfe1",
+   "c6",
+   "Bxd5"
+  ],
+  "path": [
+   "e2e4",
+   "e7e5",
+   "g1f3",
+   "b8c6",
+   "f1c4",
+   "f8c5",
+   "c2c3",
+   "g8f6",
+   "d2d4",
+   "e5d4",
+   "c3d4",
+   "c5b4",
+   "c1d2",
+   "b4d2",
+   "b1d2",
+   "d7d5",
+   "e4d5",
+   "f6d5",
+   "d1b3",
+   "c6e7",
+   "e1g1",
+   "e8g8",
+   "f1e1",
+   "c7c6",
+   "c4d5"
+  ],
+  "round": 1,
+  "scores": {
+   "white": 0,
+   "black": 0,
+   "draw": 0
+  },
+  "live": true,
+  "clock": {
+   "control": 300,
+   "white": 402000,
+   "black": 435000,
+   "running": null
+  },
+  "draw_offer": null,
+  "rematch_offer": null,
+  "unrated": false,
+  "seats": {
+   "white": {
+    "id": "visual-me",
+    "username": "sam",
+    "rating": 1486
+   },
+   "black": {
+    "id": "visual-friend",
+    "username": "priya",
+    "rating": 1512
+   }
+  },
+  "rating_change": null
+ },
+ "check": {
+  "board": {
+   "h8": "r",
+   "g8": "n",
+   "f8": "b",
+   "e8": "k",
+   "c8": "b",
+   "b8": "n",
+   "a8": "r",
+   "h7": "p",
+   "g7": "p",
+   "f7": "p",
+   "e7": "p",
+   "c7": "p",
+   "b7": "p",
+   "a7": "p",
+   "b5": "B",
+   "a5": "q",
+   "c3": "N",
+   "h2": "P",
+   "g2": "P",
+   "f2": "P",
+   "d2": "P",
+   "c2": "P",
+   "b2": "P",
+   "a2": "P",
+   "h1": "R",
+   "g1": "N",
+   "e1": "K",
+   "d1": "Q",
+   "c1": "B",
+   "a1": "R"
+  },
+  "turn": "black",
+  "winner": null,
+  "reason": null,
+  "legal": {
+   "e8": [
+    "d8"
+   ],
+   "c8": [
+    "d7"
+   ],
+   "b8": [
+    "d7",
+    "c6"
+   ],
+   "a5": [
+    "b5"
+   ],
+   "c7": [
+    "c6"
+   ]
+  },
+  "last": [
+   "f1",
+   "b5"
+  ],
+  "check": "e8",
+  "history": [
+   "e4",
+   "d5",
+   "exd5",
+   "Qxd5",
+   "Nc3",
+   "Qa5",
+   "Bb5+"
+  ],
+  "path": [
+   "e2e4",
+   "d7d5",
+   "e4d5",
+   "d8d5",
+   "b1c3",
+   "d5a5",
+   "f1b5"
+  ],
+  "round": 1,
+  "scores": {
+   "white": 0,
+   "black": 0,
+   "draw": 0
+  },
+  "live": true,
+  "clock": {
+   "control": 300,
+   "white": 288000,
+   "black": 14400,
+   "running": null
+  },
+  "draw_offer": null,
+  "rematch_offer": null,
+  "unrated": false,
+  "seats": {
+   "white": {
+    "id": "visual-friend",
+    "username": "priya",
+    "rating": 1486
+   },
+   "black": {
+    "id": "visual-me",
+    "username": "sam",
+    "rating": 1512
+   }
+  },
+  "rating_change": null
+ },
+ "bot": {
+  "board": {
+   "h8": "r",
+   "g8": "n",
+   "f8": "b",
+   "e8": "k",
+   "d8": "q",
+   "c8": "b",
+   "a8": "r",
+   "h7": "p",
+   "g7": "p",
+   "f7": "p",
+   "d7": "p",
+   "c7": "p",
+   "b7": "p",
+   "a7": "p",
+   "c6": "n",
+   "e5": "p",
+   "e4": "P",
+   "f3": "N",
+   "h2": "P",
+   "g2": "P",
+   "f2": "P",
+   "d2": "P",
+   "c2": "P",
+   "b2": "P",
+   "a2": "P",
+   "h1": "R",
+   "f1": "B",
+   "e1": "K",
+   "d1": "Q",
+   "c1": "B",
+   "b1": "N",
+   "a1": "R"
+  },
+  "turn": "white",
+  "winner": null,
+  "reason": null,
+  "legal": {
+   "f3": [
+    "g5",
+    "e5",
+    "h4",
+    "d4",
+    "g1"
+   ],
+   "h1": [
+    "g1"
+   ],
+   "f1": [
+    "a6",
+    "b5",
+    "c4",
+    "d3",
+    "e2"
+   ],
+   "e1": [
+    "e2"
+   ],
+   "d1": [
+    "e2"
+   ],
+   "b1": [
+    "c3",
+    "a3"
+   ],
+   "h2": [
+    "h3",
+    "h4"
+   ],
+   "g2": [
+    "g3",
+    "g4"
+   ],
+   "d2": [
+    "d3",
+    "d4"
+   ],
+   "c2": [
+    "c3",
+    "c4"
+   ],
+   "b2": [
+    "b3",
+    "b4"
+   ],
+   "a2": [
+    "a3",
+    "a4"
+   ]
+  },
+  "last": [
+   "b8",
+   "c6"
+  ],
+  "check": null,
+  "history": [
+   "e4",
+   "e5",
+   "Nf3",
+   "Nc6"
+  ],
+  "path": [
+   "e2e4",
+   "e7e5",
+   "g1f3",
+   "b8c6"
+  ],
+  "round": 1,
+  "scores": {
+   "white": 0,
+   "black": 0,
+   "draw": 0
+  },
+  "live": true,
+  "clock": null,
+  "draw_offer": null,
+  "rematch_offer": null,
+  "unrated": false,
+  "seats": {
+   "white": {
+    "id": "visual-me",
+    "username": "sam",
+    "rating": 1486
+   },
+   "black": {
+    "id": "bot-easy",
+    "username": "Easy Bot",
+    "rating": null
+   }
+  },
+  "rating_change": null
+ },
+ "promoting": {
+  "board": {
+   "h8": "r",
+   "g8": "n",
+   "f8": "b",
+   "e8": "k",
+   "d8": "q",
+   "c8": "b",
+   "b8": "n",
+   "a8": "r",
+   "g7": "p",
+   "f7": "p",
+   "e7": "p",
+   "d7": "p",
+   "c7": "p",
+   "b7": "P",
+   "a7": "p",
+   "h2": "P",
+   "g2": "p",
+   "f2": "P",
+   "e2": "P",
+   "d2": "P",
+   "c2": "P",
+   "b2": "P",
+   "h1": "R",
+   "g1": "N",
+   "f1": "B",
+   "e1": "K",
+   "d1": "Q",
+   "c1": "B",
+   "b1": "N",
+   "a1": "R"
+  },
+  "turn": "white",
+  "winner": null,
+  "reason": null,
+  "legal": {
+   "g1": [
+    "h3",
+    "f3"
+   ],
+   "f1": [
+    "g2"
+   ],
+   "b1": [
+    "c3",
+    "a3"
+   ],
+   "a1": [
+    "a7",
+    "a6",
+    "a5",
+    "a4",
+    "a3",
+    "a2"
+   ],
+   "b7": [
+    "c8",
+    "c8",
+    "c8",
+    "c8",
+    "a8",
+    "a8",
+    "a8",
+    "a8"
+   ],
+   "h2": [
+    "h3",
+    "h4"
+   ],
+   "f2": [
+    "f3",
+    "f4"
+   ],
+   "e2": [
+    "e3",
+    "e4"
+   ],
+   "d2": [
+    "d3",
+    "d4"
+   ],
+   "c2": [
+    "c3",
+    "c4"
+   ],
+   "b2": [
+    "b3",
+    "b4"
+   ]
+  },
+  "last": [
+   "h3",
+   "g2"
+  ],
+  "check": null,
+  "history": [
+   "a4",
+   "h5",
+   "a5",
+   "h4",
+   "a6",
+   "h3",
+   "axb7",
+   "hxg2"
+  ],
+  "path": [
+   "a2a4",
+   "h7h5",
+   "a4a5",
+   "h5h4",
+   "a5a6",
+   "h4h3",
+   "a6b7",
+   "h3g2"
+  ],
+  "round": 1,
+  "scores": {
+   "white": 0,
+   "black": 0,
+   "draw": 0
+  },
+  "live": true,
+  "clock": {
+   "control": 300,
+   "white": 290000,
+   "black": 280000,
+   "running": null
+  },
+  "draw_offer": null,
+  "rematch_offer": null,
+  "unrated": false,
+  "seats": {
+   "white": {
+    "id": "visual-me",
+    "username": "sam",
+    "rating": 1486
+   },
+   "black": {
+    "id": "visual-friend",
+    "username": "priya",
+    "rating": 1512
+   }
+  },
+  "rating_change": null
+ },
+ "draw-offer": {
+  "board": {
+   "g8": "k",
+   "f8": "r",
+   "d8": "q",
+   "c8": "b",
+   "a8": "r",
+   "h7": "p",
+   "g7": "p",
+   "f7": "p",
+   "e7": "n",
+   "b7": "p",
+   "a7": "p",
+   "c6": "p",
+   "d5": "B",
+   "d4": "P",
+   "f3": "N",
+   "b3": "Q",
+   "h2": "P",
+   "g2": "P",
+   "f2": "P",
+   "d2": "N",
+   "b2": "P",
+   "a2": "P",
+   "g1": "K",
+   "e1": "R",
+   "a1": "R"
+  },
+  "turn": "black",
+  "winner": null,
+  "reason": null,
+  "legal": {
+   "g8": [
+    "h8"
+   ],
+   "f8": [
+    "e8"
+   ],
+   "d8": [
+    "e8",
+    "d7",
+    "c7",
+    "d6",
+    "b6",
+    "d5",
+    "a5"
+   ],
+   "c8": [
+    "d7",
+    "e6",
+    "f5",
+    "g4",
+    "h3"
+   ],
+   "a8": [
+    "b8"
+   ],
+   "e7": [
+    "g6",
+    "f5",
+    "d5"
+   ],
+   "c6": [
+    "d5",
+    "c5"
+   ],
+   "h7": [
+    "h6",
+    "h5"
+   ],
+   "g7": [
+    "g6",
+    "g5"
+   ],
+   "b7": [
+    "b6",
+    "b5"
+   ],
+   "a7": [
+    "a6",
+    "a5"
+   ]
+  },
+  "last": [
+   "c4",
+   "d5"
+  ],
+  "check": null,
+  "history": [
+   "e4",
+   "e5",
+   "Nf3",
+   "Nc6",
+   "Bc4",
+   "Bc5",
+   "c3",
+   "Nf6",
+   "d4",
+   "exd4",
+   "cxd4",
+   "Bb4+",
+   "Bd2",
+   "Bxd2+",
+   "Nbxd2",
+   "d5",
+   "exd5",
+   "Nxd5",
+   "Qb3",
+   "Nce7",
+   "O-O",
+   "O-O",
+   "Rfe1",
+   "c6",
+   "Bxd5"
+  ],
+  "path": [
+   "e2e4",
+   "e7e5",
+   "g1f3",
+   "b8c6",
+   "f1c4",
+   "f8c5",
+   "c2c3",
+   "g8f6",
+   "d2d4",
+   "e5d4",
+   "c3d4",
+   "c5b4",
+   "c1d2",
+   "b4d2",
+   "b1d2",
+   "d7d5",
+   "e4d5",
+   "f6d5",
+   "d1b3",
+   "c6e7",
+   "e1g1",
+   "e8g8",
+   "f1e1",
+   "c7c6",
+   "c4d5"
+  ],
+  "round": 1,
+  "scores": {
+   "white": 0,
+   "black": 0,
+   "draw": 0
+  },
+  "live": true,
+  "clock": {
+   "control": 300,
+   "white": 402000,
+   "black": 435000,
+   "running": null
+  },
+  "draw_offer": "white",
+  "rematch_offer": null,
+  "unrated": false,
+  "seats": {
+   "white": {
+    "id": "visual-friend",
+    "username": "priya",
+    "rating": 1486
+   },
+   "black": {
+    "id": "visual-me",
+    "username": "sam",
+    "rating": 1512
+   }
+  },
+  "rating_change": null
+ },
+ "won": {
+  "board": {
+   "h8": "r",
+   "g8": "n",
+   "f8": "b",
+   "e8": "k",
+   "c8": "b",
+   "b8": "n",
+   "a8": "r",
+   "h7": "p",
+   "g7": "p",
+   "f7": "p",
+   "d7": "p",
+   "c7": "p",
+   "b7": "p",
+   "a7": "p",
+   "e5": "p",
+   "h4": "q",
+   "g4": "P",
+   "f3": "P",
+   "h2": "P",
+   "e2": "P",
+   "d2": "P",
+   "c2": "P",
+   "b2": "P",
+   "a2": "P",
+   "h1": "R",
+   "g1": "N",
+   "f1": "B",
+   "e1": "K",
+   "d1": "Q",
+   "c1": "B",
+   "b1": "N",
+   "a1": "R"
+  },
+  "turn": "white",
+  "winner": "black",
+  "reason": "checkmate",
+  "legal": {},
+  "last": [
+   "d8",
+   "h4"
+  ],
+  "check": "e1",
+  "history": [
+   "f3",
+   "e5",
+   "g4",
+   "Qh4#"
+  ],
+  "path": [
+   "f2f3",
+   "e7e5",
+   "g2g4",
+   "d8h4"
+  ],
+  "round": 1,
+  "scores": {
+   "white": 0,
+   "black": 1,
+   "draw": 0
+  },
+  "live": true,
+  "clock": {
+   "control": 300,
+   "white": 280000,
+   "black": 291000,
+   "running": null
+  },
+  "draw_offer": null,
+  "rematch_offer": null,
+  "unrated": false,
+  "seats": {
+   "white": {
+    "id": "visual-friend",
+    "username": "priya",
+    "rating": 1486
+   },
+   "black": {
+    "id": "visual-me",
+    "username": "sam",
+    "rating": 1512
+   }
+  },
+  "rating_change": {
+   "white": -9,
+   "black": 9
+  }
+ },
+ "rematch": {
+  "board": {
+   "g8": "k",
+   "f8": "r",
+   "d8": "q",
+   "c8": "b",
+   "a8": "r",
+   "h7": "p",
+   "g7": "p",
+   "f7": "p",
+   "e7": "n",
+   "b7": "p",
+   "a7": "p",
+   "c6": "p",
+   "d5": "B",
+   "d4": "P",
+   "f3": "N",
+   "b3": "Q",
+   "h2": "P",
+   "g2": "P",
+   "f2": "P",
+   "d2": "N",
+   "b2": "P",
+   "a2": "P",
+   "g1": "K",
+   "e1": "R",
+   "a1": "R"
+  },
+  "turn": "black",
+  "winner": "black",
+  "reason": "resignation",
+  "legal": {},
+  "last": [
+   "c4",
+   "d5"
+  ],
+  "check": null,
+  "history": [
+   "e4",
+   "e5",
+   "Nf3",
+   "Nc6",
+   "Bc4",
+   "Bc5",
+   "c3",
+   "Nf6",
+   "d4",
+   "exd4",
+   "cxd4",
+   "Bb4+",
+   "Bd2",
+   "Bxd2+",
+   "Nbxd2",
+   "d5",
+   "exd5",
+   "Nxd5",
+   "Qb3",
+   "Nce7",
+   "O-O",
+   "O-O",
+   "Rfe1",
+   "c6",
+   "Bxd5"
+  ],
+  "path": [
+   "e2e4",
+   "e7e5",
+   "g1f3",
+   "b8c6",
+   "f1c4",
+   "f8c5",
+   "c2c3",
+   "g8f6",
+   "d2d4",
+   "e5d4",
+   "c3d4",
+   "c5b4",
+   "c1d2",
+   "b4d2",
+   "b1d2",
+   "d7d5",
+   "e4d5",
+   "f6d5",
+   "d1b3",
+   "c6e7",
+   "e1g1",
+   "e8g8",
+   "f1e1",
+   "c7c6",
+   "c4d5"
+  ],
+  "round": 1,
+  "scores": {
+   "white": 0,
+   "black": 1,
+   "draw": 0
+  },
+  "live": true,
+  "clock": {
+   "control": 300,
+   "white": 402000,
+   "black": 435000,
+   "running": null
+  },
+  "draw_offer": null,
+  "rematch_offer": "black",
+  "unrated": false,
+  "seats": {
+   "white": {
+    "id": "visual-me",
+    "username": "sam",
+    "rating": 1486
+   },
+   "black": {
+    "id": "visual-friend",
+    "username": "priya",
+    "rating": 1512
+   }
+  },
+  "rating_change": {
+   "white": -11,
+   "black": 11
+  }
+ },
+ "aborted": {
+  "board": {
+   "h8": "r",
+   "g8": "n",
+   "f8": "b",
+   "e8": "k",
+   "d8": "q",
+   "c8": "b",
+   "b8": "n",
+   "a8": "r",
+   "h7": "p",
+   "g7": "p",
+   "f7": "p",
+   "e7": "p",
+   "d7": "p",
+   "c7": "p",
+   "b7": "p",
+   "a7": "p",
+   "h2": "P",
+   "g2": "P",
+   "f2": "P",
+   "e2": "P",
+   "d2": "P",
+   "c2": "P",
+   "b2": "P",
+   "a2": "P",
+   "h1": "R",
+   "g1": "N",
+   "f1": "B",
+   "e1": "K",
+   "d1": "Q",
+   "c1": "B",
+   "b1": "N",
+   "a1": "R"
+  },
+  "turn": "white",
+  "winner": "aborted",
+  "reason": "aborted",
+  "legal": {},
+  "last": null,
+  "check": null,
+  "history": [],
+  "path": [],
+  "round": 1,
+  "scores": {
+   "white": 0,
+   "black": 0,
+   "draw": 0
+  },
+  "live": true,
+  "clock": {
+   "control": 300,
+   "white": 300000,
+   "black": 300000,
+   "running": null
+  },
+  "draw_offer": null,
+  "rematch_offer": null,
+  "unrated": false,
+  "seats": {
+   "white": {
+    "id": "visual-me",
+    "username": "sam",
+    "rating": 1486
+   },
+   "black": {
+    "id": "visual-friend",
+    "username": "priya",
+    "rating": 1512
+   }
+  },
+  "rating_change": null
+ },
+ "ttt-invite": {
+  "board": [
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null
+  ],
+  "turn": "X",
+  "winner": null,
+  "line": null,
+  "round": 1,
+  "history": [],
+  "scores": {
+   "X": 0,
+   "O": 0,
+   "draw": 0
+  },
+  "results": [],
+  "rematch_offer": null,
+  "seats": {
+   "X": {
+    "id": "visual-me",
+    "username": "sam"
+   },
+   "O": null
+  }
+ },
+ "ttt-start": {
+  "board": [
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null
+  ],
+  "turn": "X",
+  "winner": null,
+  "line": null,
+  "round": 1,
+  "history": [],
+  "scores": {
+   "X": 0,
+   "O": 0,
+   "draw": 0
+  },
+  "results": [],
+  "rematch_offer": null,
+  "seats": {
+   "X": {
+    "id": "visual-me",
+    "username": "sam"
+   },
+   "O": {
+    "id": "bot-easy",
+    "username": "Medium Bot"
+   }
+  }
+ },
+ "ttt-midgame": {
+  "board": [
+   "X",
+   null,
+   null,
+   null,
+   "O",
+   null,
+   null,
+   null,
+   "O"
+  ],
+  "turn": "X",
+  "winner": null,
+  "line": null,
+  "round": 4,
+  "history": [
+   "O5",
+   "X1",
+   "O9"
+  ],
+  "scores": {
+   "X": 1,
+   "O": 1,
+   "draw": 1
+  },
+  "results": [
+   "X",
+   "O",
+   "draw"
+  ],
+  "rematch_offer": null,
+  "seats": {
+   "X": {
+    "id": "visual-me",
+    "username": "sam"
+   },
+   "O": {
+    "id": "visual-friend",
+    "username": "priya"
+   }
+  }
+ },
+ "ttt-won": {
+  "board": [
+   "O",
+   "O",
+   null,
+   "X",
+   "X",
+   "X",
+   null,
+   null,
+   "O"
+  ],
+  "turn": "X",
+  "winner": "X",
+  "line": [
+   3,
+   4,
+   5
+  ],
+  "round": 4,
+  "history": [
+   "O1",
+   "X4",
+   "O2",
+   "X5",
+   "O9",
+   "X6"
+  ],
+  "scores": {
+   "X": 2,
+   "O": 1,
+   "draw": 1
+  },
+  "results": [
+   "X",
+   "O",
+   "draw",
+   "X"
+  ],
+  "rematch_offer": null,
+  "seats": {
+   "X": {
+    "id": "visual-me",
+    "username": "sam"
+   },
+   "O": {
+    "id": "visual-friend",
+    "username": "priya"
+   }
+  }
+ },
+ "ttt-lost": {
+  "board": [
+   "X",
+   "X",
+   "X",
+   "O",
+   "O",
+   null,
+   null,
+   null,
+   null
+  ],
+  "turn": "X",
+  "winner": "X",
+  "line": [
+   0,
+   1,
+   2
+  ],
+  "round": 1,
+  "history": [
+   "X1",
+   "O4",
+   "X2",
+   "O5",
+   "X3"
+  ],
+  "scores": {
+   "X": 1,
+   "O": 0,
+   "draw": 0
+  },
+  "results": [
+   "X"
+  ],
+  "rematch_offer": "X",
+  "seats": {
+   "X": {
+    "id": "visual-friend",
+    "username": "priya"
+   },
+   "O": {
+    "id": "visual-me",
+    "username": "sam"
+   }
+  }
+ },
+ "ttt-draw": {
+  "board": [
+   "X",
+   "O",
+   "X",
+   "X",
+   "O",
+   "O",
+   "O",
+   "X",
+   "X"
+  ],
+  "turn": "X",
+  "winner": "draw",
+  "line": null,
+  "round": 1,
+  "history": [
+   "X1",
+   "O2",
+   "X3",
+   "O5",
+   "X4",
+   "O6",
+   "X8",
+   "O7",
+   "X9"
+  ],
+  "scores": {
+   "X": 0,
+   "O": 0,
+   "draw": 1
+  },
+  "results": [
+   "draw"
+  ],
+  "rematch_offer": null,
+  "seats": {
+   "X": {
+    "id": "visual-me",
+    "username": "sam"
+   },
+   "O": {
+    "id": "bot-easy",
+    "username": "Medium Bot"
+   }
+  }
+ }
+}

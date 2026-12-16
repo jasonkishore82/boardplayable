@@ -1,5 +1,4 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { authBackend } from '../lib/auth'
 import type { AppSession, AppUser } from '../lib/authTypes'
 
@@ -16,7 +15,6 @@ const AuthContext = createContext<AuthState | null>(null)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<AppSession | null>(null)
   const [loading, setLoading] = useState(true)
-  const navigate = useNavigate()
 
   useEffect(() => {
     if (!authBackend) {
@@ -27,11 +25,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(current)
       setLoading(false)
     })
-    return authBackend.onChange((next, event) => {
-      setSession(next)
-      if (event === 'PASSWORD_RECOVERY') navigate('/reset-password', { replace: true })
-    })
-  }, [navigate])
+    return authBackend.onChange(setSession)
+  }, [])
 
   const value = useMemo<AuthState>(
     () => ({

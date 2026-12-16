@@ -5,6 +5,8 @@
 [data-theme='dark'] {
   --font-sans: 'Fira Sans', 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-display: var(--font-sans);
+  /* The wordmark and the sign-in headings. */
+  --font-brand: 'Bricolage Grotesque Variable', var(--font-sans);
 
   /* Near-black charcoal, flat (Playline-style dark dashboard). */
   --bg: #0b0c11;
@@ -18,8 +20,7 @@
   --text-faint: #6c6f80;
 
   /* The accent stays a plain colour so it can be mixed (color-mix) with surfaces. */
-  /* The brand: the logo's purple (the P) as the accent, and its red (the B) beside it. --brand-gradient runs from one
-     to the other, for primary buttons and other places that carry the brand. */
+  /* The brand: the logo's purple as the accent, and its red beside it. */
   --accent: #7433d6;
   --accent-hover: #8a4dff;
   --accent-bright: #b57cff; /* for text and thin lines on dark backgrounds */
@@ -29,7 +30,6 @@
   --brand-red-bright: #ff5a6e;
   --brand-purple: #7433d6;
   --brand-purple-bright: #b57cff;
-  --brand-gradient: linear-gradient(90deg, #ff5a6e, #e3123f 38%, #8a4dff 72%, #7433d6);
 
   /* Supporting colours for marks, highlights and scores. */
   --violet: #b57cff;
@@ -116,11 +116,11 @@
   --shadow-card: 0 2px 12px rgb(30 40 90 / 0.1);
   --glow-accent: 0 0 0 2px #0b1020;
 
-  --glow-a: rgb(116 51 214 / 0.1);
+  --glow-a: transparent;
   --glow-b: transparent;
   --glow-c: transparent;
-  --page-top: #f5f7fb;
-  --page-bottom: #e7ebf3;
+  --page-top: #eef1f6;
+  --page-bottom: #eef1f6;
   --grid-line: transparent;
   --heading-from: #0b1020;
   --heading-to: #0b1020;

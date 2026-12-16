@@ -164,7 +164,13 @@ function connect() {
     else if (m.type === 'calibrate') calibrate();
   };
 }
-const send = (m) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
+// Tilt is resent ~60 times a second, so when Wi-Fi stalls skip frames rather than queue them: a queue adds lag and
+// delays the pong the relay waits for. Buttons and other messages always go out.
+const send = (m) => {
+  if (!ws || ws.readyState !== 1) return;
+  if (m.type === 'tilt' && ws.bufferedAmount > 512) return;
+  ws.send(JSON.stringify(m));
+};
 
 function applyState(m) {
   $('vScore').textContent = m.total ?? 0;

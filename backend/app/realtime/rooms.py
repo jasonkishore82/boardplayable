@@ -14,9 +14,15 @@ Messages from the browser (JSON):
                                       snakes and ladders {} (the server rolls the dice),
                                       cricket {"pick": 1-6} (kept secret until both sides have picked)
     {"type": "resign"}                give up the game (chess)
-    {"type": "seat", "seat": "black"} play the other side (chess). Only until the first move of a round is played.
+    {"type": "seat", "seat": "black"} play the other side (chess, tic-tac-toe). Only until the first move of a round is played.
     {"type": "clock", "minutes": 10}  minutes each side gets, 0 for no clock (chess). Only before the first move.
-    {"type": "rematch"}               start the next round once a game is over (game rooms)
+    {"type": "rematch"}               start the next round once a game is over (game rooms). In chess and tic-tac-toe against a person
+                                      this is an offer, and the round starts when the other player sends it too.
+    {"type": "draw"}                  offer a draw, or accept the other player's offer (chess, against a person)
+    {"type": "decline_draw"}          turn the other player's offer down (chess)
+    {"type": "abort"}                 call the game off, until both sides have moved (chess)
+    {"type": "takeback"}              undo your last move and the reply to it (chess, against a computer). The round is
+                                      then unrated.
 
 Rated games (see app/ratings.py) add each seated player's Elo rating to the state as seats[seat]["rating"], and,
 once a round is over, how much it changed as "rating_change": {seat: change}.
@@ -186,6 +192,15 @@ class RoomManager:
                 if left:
                     room.seats[left[0]] = room.bot.id
             began = self._begin_if_ready(room)
+        try:
+            await self._welcome(room, user, ws, new_bot_room, began)
+        except BaseException:  # the connection went away meanwhile: don't leave an empty chair behind
+            await asyncio.shield(self.leave(room, user))
+            raise
+        return room
+
+    async def _welcome(self, room: Room, user: User, ws: WebSocket, new_bot_room: bool, began: bool) -> None:
+        """Tell everyone about a player who has just sat down, and the player about the room."""
         if room.ratings is not None and user.id not in room.rating_of:
             try:
                 room.rating_of[user.id] = (await room.ratings.get(user.id, room.id.split(":", 1)[0]))[0]
@@ -201,7 +216,6 @@ class RoomManager:
         if began and room.bot is None:
             await self._announce(room, f"Game {room.game.round} started")
         self._schedule_bot(room)
-        return room
 
     async def leave(self, room: Room, user: User) -> None:
         async with self._lock:
@@ -215,6 +229,8 @@ class RoomManager:
                     del room.seats[mark]
                     if getattr(room.game, "WAITS_FOR_PLAYERS", False):
                         room.game.live = False  # back to waiting; it begins again when the seat is filled
+            elif room.game and getattr(room.game, "rematch_offer", None) == room.mark_of(user.id):
+                room.game.rematch_offer = None  # nobody is there to play it
             if not room.members:
                 self._rooms.pop(room.id, None)
                 if room.bot_task:
@@ -269,7 +285,7 @@ class RoomManager:
                 return
             await self.broadcast(room, {"type": "state", "game": room.game_view()})
             self._schedule_bot(room)
-        elif kind in ("move", "rematch", "resign"):
+        elif kind in ("move", "rematch", "resign", "draw", "decline_draw", "abort", "takeback"):
             if room.game is None:
                 await self._send(ws, {"type": "error", "message": "This room has no game."})
                 return
@@ -277,15 +293,20 @@ class RoomManager:
             if mark is None:
                 await self._send(ws, {"type": "error", "message": "You're watching this game."})
                 return
+            began = False
             try:
                 if kind == "move":
                     room.game.apply(data, mark)
+                elif kind in ("draw", "decline_draw", "abort", "takeback"):
+                    self._chess_request(room, kind, mark)
                 elif kind == "resign":
                     if not hasattr(room.game, "resign"):
                         raise MoveError("You can't resign this game.")
                     room.game.resign(mark)
-                else:
+                elif room.bot is not None or not hasattr(room.game, "offer_rematch") or room.game.offer_rematch(mark):
                     room.game.rematch()
+                    began = True
+                    self._stop_bot(room)  # it may still be thinking about the round that ended
                     room.rating_change = None
                     if room.game.SWAP_ON_REMATCH:
                         a, b = room.game.SEATS
@@ -296,7 +317,7 @@ class RoomManager:
                 return
             await self._rate(room)
             await self.broadcast(room, {"type": "state", "game": room.game_view()})
-            if kind == "rematch":
+            if began:
                 await self._announce(room, f"Game {room.game.round} started")
             self._schedule_bot(room)
             self._schedule_clock(room)
@@ -304,6 +325,30 @@ class RoomManager:
                 await self._wrap_up(room)
         else:
             await self.broadcast(room, {"type": "message", "from": user.id, "data": data})
+
+    def _chess_request(self, room: Room, kind: str, mark: str) -> None:
+        game = room.game
+        if not hasattr(game, "offer_draw"):
+            raise MoveError("You can't do that in this game.")
+        if kind == "abort":
+            game.abort()
+        elif kind == "takeback":
+            if room.bot is None:
+                raise MoveError("You can only take moves back against the computer.")
+            game.take_back(mark)
+            self._stop_bot(room)
+        elif room.bot is not None:
+            raise MoveError("The computer doesn't agree draws.")
+        elif kind == "draw":
+            game.offer_draw(mark)
+        else:
+            game.decline_draw(mark)
+
+    def _stop_bot(self, room: Room) -> None:
+        """Forget the move the computer is working on. The position it is for is gone."""
+        if room.bot_task:
+            room.bot_task.cancel()
+            room.bot_task = None
 
     def _begin_if_ready(self, room: Room) -> bool:
         """Begin a game that waits for its players, once every seat is taken. Returns True when it began."""
@@ -398,6 +443,8 @@ class RoomManager:
         if room.ratings is None or game is None or not game.winner or room.rated_round == game.round:
             return
         room.rated_round = game.round
+        if game.winner == "aborted" or getattr(game, "unrated", False):
+            return
         players: dict[str, str | None] = {}
         fixed: dict[str, int] = {}
         for seat in game.SEATS:
@@ -421,7 +468,7 @@ class RoomManager:
         room.rating_change = {seat: outcome["change"] for seat, outcome in result.items()}
 
     async def _wrap_up(self, room: Room) -> None:
-        """When a game against the computer ends, whoever ended it, the computer says so (not in chess)."""
+        """When a game against the computer ends, whoever ended it, the computer says so (not in chess or tic-tac-toe)."""
         game, bot = room.game, room.bot
         if bot is None or game is None or not game.winner or not getattr(game, "BOT_CHATS", True):
             return

@@ -193,6 +193,8 @@
 
 .actions > button {
   flex: 1;
+  padding-inline: var(--space-2);
+  white-space: nowrap;
 }
 
 .actions > .menuWrap {
@@ -807,6 +809,11 @@
   box-shadow: var(--game-shadow, var(--shadow-card));
 }
 
+.menu[data-down] {
+  top: calc(100% + 6px);
+  bottom: auto;
+}
+
 .menuItem {
   padding: var(--space-2) var(--space-3);
   background: none;
@@ -893,19 +900,6 @@
   color: #dfe5f2;
   font-size: 12px;
   pointer-events: none;
-}
-
-/* The same dock as the standard view, along the bottom of the stage. */
-.stageDock {
-  position: absolute;
-  inset: auto 0 0 0;
-  z-index: 3;
-  height: 96px;
-  pointer-events: none;
-}
-
-.stageDock > * {
-  pointer-events: auto;
 }
 
 .stageTools {

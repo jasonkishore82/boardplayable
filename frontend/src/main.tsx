@@ -1,4 +1,5 @@
 import '@fontsource-variable/inter'
+import '@fontsource-variable/bricolage-grotesque'
 // Fira Sans, the app's UI font. Only the weights the styles use, so the download stays small.
 import '@fontsource/fira-sans/400.css'
 import '@fontsource/fira-sans/500.css'

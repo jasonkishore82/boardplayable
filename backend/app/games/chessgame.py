@@ -38,7 +38,7 @@ class Chess:
 
     def __init__(self) -> None:
         self.board = chess.Board()
-        self.winner: str | None = None  # "white", "black" or "draw"
+        self.winner: str | None = None  # "white", "black", "draw", or "aborted" for a game called off at the start
         self.reason: str | None = None
         self.last: tuple[str, str] | None = None
         self.round = 1
@@ -46,8 +46,12 @@ class Chess:
         self.history: list[str] = []  # this round's moves, e.g. ["e4", "e5", "Nf3"]
         self.path: list[str] = []  # the same moves as squares, e.g. ["e2e4", "e7e5"], to step back through the game
         self.scores = {"white": 0, "black": 0, "draw": 0}
+        self.draw_offer: str | None = None  # the seat whose draw offer is waiting for an answer
+        self.draw_asked: dict[str, int] = {}  # seat -> the move count when it last offered, so offers can't be spammed
+        self.rematch_offer: str | None = None  # the seat that wants another game, once this one is over
+        self.unrated = False  # True after a move is taken back: the result then says little about strength
         # False until both seats are taken. Moves are refused and the computer waits until then.
-        # A rematch begins at once, since "Play again" is itself the start.
+        # A rematch begins at once: both players have already agreed to it.
         self.live = False
         self.now = time.monotonic  # tests replace this to move time on
         self.control = DEFAULT_MINUTES * 60  # seconds each side gets; 0 means no clock
@@ -60,7 +64,7 @@ class Chess:
 
     @property
     def started(self) -> bool:
-        return self.moves > 0 or self.round > 1
+        return self.moves > 0 or self.round > 1 or self.winner is not None
 
     def start(self) -> None:
         if self.live:
@@ -96,13 +100,21 @@ class Chess:
         self.history.append(san)
         self.path.append(move.uci())
         self.last = (origin, target)
+        if self.draw_offer != seat:
+            self.draw_offer = None  # playing on turns the other side's offer down
         outcome = self.board.outcome()
         if outcome:
-            self.winner = "draw" if outcome.winner is None else ("white" if outcome.winner else "black")
-            self.reason = REASONS.get(outcome.termination, "a draw")
-            self.scores[self.winner] += 1
+            winner = "draw" if outcome.winner is None else ("white" if outcome.winner else "black")
+            self._end(winner, REASONS.get(outcome.termination, "a draw"))
         elif self.control:
             self.running_since = self.now()
+
+    def _end(self, winner: str, reason: str) -> None:
+        self._stop_clock()
+        self.winner, self.reason = winner, reason
+        self.draw_offer = None
+        if winner in self.scores:
+            self.scores[winner] += 1
 
     def _stop_clock(self) -> None:
         """Charge the side to move for the time it has used, and stop its clock."""
@@ -126,10 +138,9 @@ class Chess:
         self.remaining[loser] = 0.0
         other = "black" if loser == "white" else "white"
         if self.board.has_insufficient_material(chess.WHITE if other == "white" else chess.BLACK):
-            self.winner, self.reason = "draw", "timeout with too little material to win"
+            self._end("draw", "timeout with too little material to win")
         else:
-            self.winner, self.reason = other, "timeout"
-        self.scores[self.winner] += 1
+            self._end(other, "timeout")
         return True
 
     def set_clock(self, minutes: Any) -> None:
@@ -153,15 +164,72 @@ class Chess:
         return {"from": chess.square_name(move.from_square), "to": chess.square_name(move.to_square),
                 "promotion": chess.piece_symbol(move.promotion) if move.promotion else "q"}
 
-    def resign(self, seat: str) -> None:
+    def _must_be_on(self) -> None:
         if not self.live:
             raise MoveError("The game hasn't started yet.")
         if self.winner:
             raise MoveError("The game is over.")
+
+    def resign(self, seat: str) -> None:
+        self._must_be_on()
+        self._end("black" if seat == "white" else "white", "resignation")
+
+    def abort(self) -> None:
+        """Call the game off. Only until both sides have moved; it counts for nothing."""
+        self._must_be_on()
+        if self.moves >= 2:
+            raise MoveError("It's too late to abort. You can resign.")
+        self._end("aborted", "aborted")
+
+    def offer_draw(self, seat: str) -> None:
+        """Offer a draw, or accept the one the other side has offered. The offer stands until they answer or move."""
+        self._must_be_on()
+        if self.check_time():
+            return
+        if self.draw_offer and self.draw_offer != seat:
+            self._end("draw", "agreement")
+            return
+        if self.moves < 2:
+            raise MoveError("You can offer a draw once both sides have moved.")
+        if self.draw_offer == seat:
+            return
+        if self.moves - self.draw_asked.get(seat, -2) < 2:
+            raise MoveError("You can offer a draw again after your next move.")
+        self.draw_offer = seat
+        self.draw_asked[seat] = self.moves
+
+    def decline_draw(self, seat: str) -> None:
+        if self.draw_offer and self.draw_offer != seat:
+            self.draw_offer = None
+
+    def take_back(self, seat: str) -> None:
+        """Undo `seat`'s last move, and the reply to it if there was one. Time already used is not given back. The
+        room allows this only against a computer."""
+        self._must_be_on()
+        if self.check_time():
+            return
+        undo = 2 if self.turn == seat else 1
+        if self.moves < undo:
+            raise MoveError("There is no move to take back.")
         self._stop_clock()
-        self.winner = "black" if seat == "white" else "white"
-        self.reason = "resignation"
-        self.scores[self.winner] += 1
+        for _ in range(undo):
+            self.board.pop()
+            self.history.pop()
+            self.path.pop()
+        self.moves -= undo
+        self.last = (self.path[-1][:2], self.path[-1][2:4]) if self.path else None
+        self.unrated = True
+        if self.control and self.moves:
+            self.running_since = self.now()
+
+    def offer_rematch(self, seat: str) -> bool:
+        """Ask for another game. True when the other side had already asked, so it can begin."""
+        if not self.winner:
+            raise MoveError("The game isn't over yet.")
+        if self.rematch_offer and self.rematch_offer != seat:
+            return True
+        self.rematch_offer = seat
+        return False
 
     def swap_sides(self) -> None:
         """The room swapped who plays which colour, so the scores swap too and stay with the players."""
@@ -175,6 +243,7 @@ class Chess:
         self.winner, self.reason, self.last, self.moves = None, None, None, 0
         self.history = []
         self.path = []
+        self.draw_offer, self.draw_asked, self.rematch_offer, self.unrated = None, {}, None, False
         self.live = True
         self.remaining = {"white": float(self.control), "black": float(self.control)}
         self.running_since = None
@@ -201,6 +270,9 @@ class Chess:
             "scores": dict(self.scores),
             "live": self.live,
             "clock": self._clock_view(),
+            "draw_offer": self.draw_offer,
+            "rematch_offer": self.rematch_offer,
+            "unrated": self.unrated,
         }
 
     def _clock_view(self) -> dict[str, Any] | None:

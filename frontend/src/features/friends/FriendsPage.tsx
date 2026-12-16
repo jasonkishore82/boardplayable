@@ -1,10 +1,12 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useAuth } from '../../auth/AuthProvider'
 import { Avatar } from '../../components/Avatar'
+import { Ticks } from '../../components/chat/ChatView'
 import { ApiError } from '../../lib/http'
 import { social } from '../../lib/social'
-import type { Friend } from '../../lib/socialTypes'
-import { ChatPanel } from './ChatPanel'
+import type { Friend, FriendLists, UserMatch } from '../../lib/socialTypes'
+import { ChatPanel, receipt } from './ChatPanel'
 import styles from './FriendsPage.module.css'
 import { useFriendLists } from './useFriendLists'
 
@@ -27,12 +29,24 @@ const icon = {
 export function FriendsPage() {
   const { friendId } = useParams()
   const navigate = useNavigate()
+  const { user } = useAuth()
   const { lists, error, reload } = useFriendLists()
   const [tab, setTab] = useState<Tab>('chats')
   const selected = lists?.friends.find((f) => f.userId === friendId)
 
+  // Newest conversation first, like a messaging app; friends you haven't messaged yet follow by name.
+  const chats = useMemo(
+    () =>
+      [...(lists?.friends ?? [])].sort(
+        (a, b) =>
+          (b.last?.createdAt ?? '').localeCompare(a.last?.createdAt ?? '') || a.username.localeCompare(b.username),
+      ),
+    [lists],
+  )
+  const unreadChats = chats.filter((f) => (f.unread ?? 0) > 0 && f.userId !== friendId).length
+
   const tabs: { id: Tab; label: string; badge: number }[] = [
-    { id: 'chats', label: 'Chats', badge: 0 },
+    { id: 'chats', label: 'Chats', badge: unreadChats },
     { id: 'requests', label: 'Requests', badge: lists?.incoming.length ?? 0 },
     { id: 'sent', label: 'Sent', badge: lists?.outgoing.length ?? 0 },
   ]
@@ -45,6 +59,7 @@ export function FriendsPage() {
         </header>
 
         <AddFriend
+          lists={lists}
           onSent={async () => {
             await reload()
             setTab('sent')
@@ -87,21 +102,46 @@ export function FriendsPage() {
               <Empty title="No chats yet">Add someone by username above to start chatting.</Empty>
             ) : (
               <ul className={styles.list}>
-                {lists.friends.map((f) => (
-                  <li key={f.userId}>
-                    <Link
-                      to={`/friends/${f.userId}`}
-                      className={[styles.row, f.userId === friendId && styles.current].filter(Boolean).join(' ')}
-                      aria-current={f.userId === friendId ? 'page' : undefined}
-                    >
-                      <Avatar name={f.username} size={46} />
-                      <span className={styles.rowText}>
-                        <span className={styles.rowName}>{f.username}</span>
-                        <span className={styles.rowSub}>Tap to chat</span>
-                      </span>
-                    </Link>
-                  </li>
-                ))}
+                {chats.map((f) => {
+                  const open = f.userId === friendId
+                  const unread = open ? 0 : (f.unread ?? 0)
+                  const mine = f.last?.senderId === user?.id
+                  return (
+                    <li key={f.userId}>
+                      <Link
+                        to={`/friends/${f.userId}`}
+                        className={[styles.row, open && styles.current].filter(Boolean).join(' ')}
+                        aria-current={open ? 'page' : undefined}
+                      >
+                        <Avatar name={f.username} size={48} />
+                        <span className={styles.rowText}>
+                          <span className={styles.rowTop}>
+                            <span className={styles.rowName}>{f.username}</span>
+                            {f.last && (
+                              <time
+                                className={[styles.rowTime, unread > 0 && styles.rowTimeHot].filter(Boolean).join(' ')}
+                                dateTime={f.last.createdAt}
+                              >
+                                {listTime(f.last.createdAt)}
+                              </time>
+                            )}
+                          </span>
+                          <span className={styles.rowBottom}>
+                            <span className={[styles.rowSub, unread > 0 && styles.rowSubHot].filter(Boolean).join(' ')}>
+                              {f.last && mine && <Ticks status={receipt(f.last)} className={styles.rowTicks} />}
+                              {f.last ? f.last.body : 'Say hi 👋'}
+                            </span>
+                            {unread > 0 && (
+                              <span className={styles.unread} aria-label={`${unread} unread`}>
+                                {unread > 99 ? '99+' : unread}
+                              </span>
+                            )}
+                          </span>
+                        </span>
+                      </Link>
+                    </li>
+                  )
+                })}
               </ul>
             )
           ) : tab === 'requests' ? (
@@ -201,16 +241,70 @@ function Empty({ title, children }: { title: string; children: string }) {
   )
 }
 
-function AddFriend({ onSent }: { onSent: () => Promise<void> }) {
-  const [username, setUsername] = useState('')
-  const [sending, setSending] = useState(false)
-  const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null)
+/** Time beside a chat in the list: the time today, then "Yesterday", a weekday, or a short date. */
+function listTime(at: string, now = new Date()): string {
+  const d = new Date(at)
+  if (Number.isNaN(d.getTime())) return ''
+  const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
+  const days = Math.round((start(now) - start(d)) / 86_400_000)
+  if (days === 0) return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  if (days === 1) return 'Yesterday'
+  if (days > 1 && days < 7) return d.toLocaleDateString([], { weekday: 'short' })
+  return d.toLocaleDateString([], { day: 'numeric', month: 'short' })
+}
 
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    const name = username.trim().toLowerCase()
-    if (!name || !social) return
-    setSending(true)
+const SEARCH_DELAY_MS = 180
+
+/** The part of a username that matches what was typed, in bold. */
+function Highlight({ name, query }: { name: string; query: string }) {
+  const at = query ? name.indexOf(query) : -1
+  if (at < 0) return <>{name}</>
+  return (
+    <>
+      {name.slice(0, at)}
+      <mark>{name.slice(at, at + query.length)}</mark>
+      {name.slice(at + query.length)}
+    </>
+  )
+}
+
+// The add-a-friend box. As you type it lists the usernames that match, each with what you can do: add them,
+// see that a request is waiting, or open the chat if you are already friends.
+function AddFriend({ lists, onSent }: { lists: FriendLists | null; onSent: () => Promise<void> }) {
+  const [username, setUsername] = useState('')
+  const [sending, setSending] = useState('')
+  const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null)
+  const [found, setFound] = useState<{ query: string; users: UserMatch[] } | null>(null)
+  const query = username.trim().toLowerCase().replace(/[^a-z0-9_]/g, '')
+
+  useEffect(() => {
+    if (!query || !social) {
+      setFound(null)
+      return
+    }
+    let alive = true
+    const timer = window.setTimeout(() => {
+      social!.searchUsers(query).then(
+        (users) => alive && setFound({ query, users }),
+        () => alive && setFound({ query, users: [] }),
+      )
+    }, SEARCH_DELAY_MS)
+    return () => {
+      alive = false
+      window.clearTimeout(timer)
+    }
+  }, [query])
+
+  function relation(userId: string): 'friend' | 'sent' | 'incoming' | null {
+    if (lists?.friends.some((f) => f.userId === userId)) return 'friend'
+    if (lists?.outgoing.some((f) => f.userId === userId)) return 'sent'
+    if (lists?.incoming.some((f) => f.userId === userId)) return 'incoming'
+    return null
+  }
+
+  async function add(name: string) {
+    if (!name || !social || sending) return
+    setSending(name)
     setMessage(null)
     try {
       await social.sendRequest(name)
@@ -223,31 +317,87 @@ function AddFriend({ onSent }: { onSent: () => Promise<void> }) {
         ok: false,
       })
     } finally {
-      setSending(false)
+      setSending('')
     }
   }
 
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    void add(query)
+  }
+
+  const results = found && found.query === query ? found.users : null
+
   return (
-    <form className={styles.add} onSubmit={submit} noValidate>
+    <form className={styles.add} onSubmit={submit} noValidate role="search">
       <div className={styles.addField}>
         <svg {...icon} width={18} height={18}>
-          <path d="M15 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1" />
-          <circle cx="9" cy="8" r="3.5" />
-          <path d="M19 8v6M16 11h6" />
+          <circle cx="11" cy="11" r="6.5" />
+          <path d="m20 20-4.2-4.2" />
         </svg>
         <input
-          aria-label="Add a friend by username"
-          placeholder="Add a friend by username"
+          type="search"
+          aria-label="Find a friend by username"
+          aria-controls="friend-search-results"
+          placeholder="Find a friend by username"
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
+          maxLength={20}
           value={username}
-          onChange={(e) => setUsername(e.target.value)}
+          onChange={(e) => {
+            setUsername(e.target.value)
+            setMessage(null)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setUsername('')
+          }}
         />
-        <button type="submit" className={styles.send} disabled={!username.trim() || sending}>
-          {sending ? '…' : 'Add'}
-        </button>
       </div>
+
+      {query && (
+        <div id="friend-search-results" className={styles.results} aria-live="polite">
+          {results === null ? (
+            <p className={styles.resultsNote}>Searching…</p>
+          ) : results.length === 0 ? (
+            <p className={styles.resultsNote}>No one’s username contains “{query}”.</p>
+          ) : (
+            <ul className={styles.resultList}>
+              {results.map((u) => {
+                const rel = relation(u.userId)
+                return (
+                  <li key={u.userId} className={styles.result}>
+                    <Avatar name={u.username} size={36} />
+                    <span className={styles.resultName}>
+                      <Highlight name={u.username} query={query} />
+                    </span>
+                    {rel === 'friend' ? (
+                      <Link to={`/friends/${u.userId}`} className={styles.resultLink} onClick={() => setUsername('')}>
+                        Chat
+                      </Link>
+                    ) : rel === 'sent' ? (
+                      <span className={styles.resultState}>Requested</span>
+                    ) : rel === 'incoming' ? (
+                      <span className={styles.resultState}>Wants to add you</span>
+                    ) : (
+                      <button
+                        type="button"
+                        className={styles.send}
+                        disabled={Boolean(sending)}
+                        onClick={() => void add(u.username)}
+                        aria-label={`Add ${u.username}`}
+                      >
+                        {sending === u.username ? '…' : 'Add'}
+                      </button>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </div>
+      )}
+
       {message && (
         <p className={message.ok ? styles.ok : styles.bad} role={message.ok ? 'status' : 'alert'}>
           {message.text}

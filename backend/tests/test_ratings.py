@@ -81,7 +81,12 @@ def test_a_finished_chess_game_updates_both_ratings_once(client):
 
         # The next round starts fresh: no change shown until it ends.
         a.send_json({"type": "rematch"})
-        assert next_of(a, "state")["game"]["rating_change"] is None
+        b.send_json({"type": "rematch"})
+        while True:
+            game = next_of(a, "state")["game"]
+            if not game["winner"]:
+                break
+        assert game["rating_change"] is None
 
     def rating(session):
         res = client.get("/v1/local/stats", headers={"Authorization": f"Bearer {session['access_token']}"})
@@ -97,3 +102,29 @@ def test_tic_tac_toe_is_not_rated(client):
     with client.websocket_connect(f"/v1/rooms/tic-tac-toe:r2?token={ada['access_token']}") as a:
         game = next_of(a, "state")["game"]
         assert "rating" not in game["seats"]["X"] and "rating_change" not in game
+
+
+def test_a_game_with_a_move_taken_back_is_not_rated(client, monkeypatch):
+    from app.games import chessbots
+    from tests.test_chess_bots import FirstLegalBot
+
+    bot = FirstLegalBot()
+    bot.elo = 1500
+    monkeypatch.setattr(chessbots, "make_chess_bot", lambda kind, model_dir="": bot)
+    ada = client.post("/v1/local/guest").json()
+
+    def lose(room, take_back):
+        with client.websocket_connect(f"/v1/rooms/chess:{room}?token={ada['access_token']}&bot=maia-1500") as ws:
+            ws.send_json({"type": "move", "from": "e2", "to": "e4"})
+            if take_back:
+                ws.send_json({"type": "takeback"})
+            ws.send_json({"type": "resign"})
+            while True:
+                game = next_of(ws, "state")["game"]
+                if game["winner"]:
+                    return game
+
+    game = lose("t1", take_back=True)
+    assert game["unrated"] is True and game["rating_change"] is None and game["seats"]["white"]["rating"] == 1200
+    game = lose("t2", take_back=False)
+    assert game["unrated"] is False and game["rating_change"]["white"] < 0

@@ -11,7 +11,6 @@ import {
 } from 'react'
 import { Button } from '../../components/Button'
 import { ChatView, type ChatLine } from '../../components/chat/ChatView'
-import Dock from '../../components/Dock/Dock'
 import { scenes } from '../../three/scenes'
 import styles from './Room.module.css'
 
@@ -166,7 +165,14 @@ export function BoardSlot({ game: shown, children }: { game?: unknown; children:
   ]
 
   return (
-    <div className={styles.stage} data-view={view} data-export-board="" ref={stage}>
+    <div
+      className={styles.stage}
+      data-view={view}
+      data-export-board=""
+      ref={stage}
+      role="group"
+      aria-label="3D board. To play with the keyboard, switch to the 2D board."
+    >
       {webglAvailable() ? (
         <SceneBoundary onBack={() => setView('standard')}>
           <Suspense fallback={<p className={styles.stageNote}>Loading the 3D board…</p>}>
@@ -195,34 +201,21 @@ export function BoardSlot({ game: shown, children }: { game?: unknown; children:
           Drag to turn · scroll to zoom
         </p>
       )}
-      {gameId === 'chess' ? (
-        <div className={styles.stageTools} data-export-skip="">
-          {tools.map((tool) => (
-            <button
-              key={tool.label}
-              type="button"
-              className={styles.stageTool}
-              aria-label={tool.label}
-              title={tool.label}
-              onClick={tool.onClick}
-            >
-              {tool.icon}
-              {tool.badge !== undefined && <span className={styles.stageBadge}>{tool.badge}</span>}
-            </button>
-          ))}
-        </div>
-      ) : (
-        <div className={styles.stageDock} data-export-skip="">
-          <Dock
-            items={tools}
-            theme="dark"
-            accentColor="#7433d6"
-            baseItemSize={44}
-            magnification={60}
-            panelHeight={58}
-          />
-        </div>
-      )}
+      <div className={styles.stageTools} data-export-skip="">
+        {tools.map((tool) => (
+          <button
+            key={tool.label}
+            type="button"
+            className={styles.stageTool}
+            aria-label={tool.label}
+            title={tool.label}
+            onClick={tool.onClick}
+          >
+            {tool.icon}
+            {tool.badge !== undefined && <span className={styles.stageBadge}>{tool.badge}</span>}
+          </button>
+        ))}
+      </div>
       {fullscreen && resultCard}
       {fullscreen && chatOpen && (
         <aside className={styles.stageChat} aria-label="Game chat" data-export-skip="">

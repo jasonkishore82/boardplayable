@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 // can steer it. The relay only runs with `npm run dev`; anywhere else (or on an https page, which can't open the
 // relay's plain-ws port) `available` stays false and the menu shows no QR code.
 
-export type ControllerGame = 'free-flight' | 'cricket' | 'bowling' | 'badminton' | 'dogfight'
+export type ControllerGame = 'free-flight' | 'cricket' | 'bowling' | 'badminton' | 'race-car-x' | 'dogfight'
 
 export type ControllerHandlers = {
   /** Tilt from the phone, each axis -1..1. Cricket: x across the crease,
@@ -61,7 +61,10 @@ export function usePhoneController(game: ControllerGame, handlers: RefObject<Con
   const wsRef = useRef<WebSocket | null>(null)
   const lastTilt = useRef(0)
 
-  const host = typeof window !== 'undefined' ? window.location.hostname : ''
+  // On this computer, go to the relay by its IPv4 address: "localhost" may resolve to ::1 first, and another dev
+  // server listening on [::1] with the same port would answer instead of the relay (which listens on IPv4).
+  const pageHost = typeof window !== 'undefined' ? window.location.hostname : ''
+  const host = pageHost === 'localhost' ? '127.0.0.1' : pageHost
   const usable = typeof window !== 'undefined' && window.location.protocol === 'http:'
   const base = `http://${host}:${GAME_PORT}`
 

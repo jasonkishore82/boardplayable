@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canPlay, myMark, newRoomCode, parseRoomCode, statusLine, type TttState } from './rules'
+import { canPlay, lastCell, myMark, newRoomCode, parseRoomCode, resultText, whatChanged, type TttState } from './rules'
 
 const ada = { id: 'a', username: 'ada' }
 const bo = { id: 'b', username: 'bo' }
@@ -17,27 +17,45 @@ function state(over: Partial<TttState> = {}): TttState {
   }
 }
 
-describe('tic-tac-toe status', () => {
+describe('tic-tac-toe state', () => {
   it('knows who is who', () => {
     expect(myMark(state(), 'a')).toBe('X')
     expect(myMark(state(), 'b')).toBe('O')
     expect(myMark(state(), 'c')).toBeNull()
   })
 
-  it('says whose turn it is', () => {
-    expect(statusLine(state(), 'a')).toMatch(/Your turn/)
-    expect(statusLine(state(), 'b')).toMatch(/Waiting for ada/)
-    expect(statusLine(state(), 'c')).toMatch(/ada’s turn/)
+  it('says how a round ended', () => {
+    expect(resultText('X', state().seats, 'a')).toBe('You won')
+    expect(resultText('X', state().seats, 'b')).toBe('ada won')
+    expect(resultText('draw', state().seats, 'a')).toBe('Draw')
   })
 
-  it('waits for an opponent', () => {
-    expect(statusLine(state({ seats: { X: ada, O: null } }), 'a')).toMatch(/Waiting for an opponent/)
+  it('finds the last square played', () => {
+    expect(lastCell(state())).toBeNull()
+    expect(lastCell(state({ history: ['X5', 'O1'] }))).toBe(0)
+  })
+})
+
+describe('what a screen reader hears', () => {
+  const said = (before: Partial<TttState>, now: Partial<TttState>, id = 'a') => whatChanged(state(before), state(now), id)
+
+  it('says the start, for each player', () => {
+    const waiting = { seats: { X: ada, O: null } }
+    expect(said(waiting, {})).toBe('Round 1 started. You are X. Your turn.')
+    expect(said(waiting, {}, 'b')).toBe('Round 1 started. You are O.')
+    expect(said(waiting, {}, 'c')).toBe('Round 1 started.')
   })
 
-  it('reports results', () => {
-    expect(statusLine(state({ winner: 'X' }), 'a')).toBe('You won!')
-    expect(statusLine(state({ winner: 'X' }), 'b')).toBe('ada won.')
-    expect(statusLine(state({ winner: 'draw' }), 'a')).toMatch(/draw/)
+  it('says each move and whose turn is next', () => {
+    expect(said({}, { history: ['X6'], turn: 'O' })).toBe('X, row 2, column 3.')
+    expect(said({}, { history: ['X6'], turn: 'O' }, 'b')).toBe('X, row 2, column 3. Your turn.')
+    expect(said({ history: ['X6'] }, { history: ['X6'] })).toBe('')
+  })
+
+  it('says the end and the rematch', () => {
+    expect(said({ history: [] }, { history: ['X3'], winner: 'X' }, 'b')).toBe('X, row 1, column 3. ada won.')
+    expect(said({ winner: 'X' }, { winner: 'X', rematch_offer: 'O' })).toBe('bo wants a rematch.')
+    expect(said({ winner: 'X' }, { round: 2, turn: 'O' }, 'b')).toBe('Round 2 started. You are O. Your turn.')
   })
 })
 

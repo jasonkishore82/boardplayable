@@ -13,8 +13,8 @@
 .input {
   height: 44px;
   padding: 0 var(--space-4);
-  background: var(--surface-sunken);
-  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  border: 1px solid var(--text-faint);
   border-radius: var(--radius-sm);
   transition: border-color var(--duration) var(--ease);
 }
@@ -24,7 +24,7 @@
 }
 
 .input:hover {
-  border-color: var(--text-faint);
+  border-color: var(--text-muted);
 }
 
 .input:focus-visible {

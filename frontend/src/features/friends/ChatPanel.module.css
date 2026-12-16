@@ -38,14 +38,10 @@
   font-weight: 600;
 }
 
-/* The messages sit on a soft tint, as white cards with a light shadow; your own are tinted. */
+/* The conversation fills the rest; ChatView's messenger look draws the wallpaper and bubbles. */
 .body {
-  --chat-bubble: var(--surface);
-  --chat-shadow: 0 1px 4px rgb(20 30 60 / 0.14);
   flex: 1;
   min-height: 0;
-  padding: var(--space-4);
-  background: color-mix(in srgb, var(--surface-sunken) 60%, var(--surface));
 }
 
 @media (max-width: 879px) {

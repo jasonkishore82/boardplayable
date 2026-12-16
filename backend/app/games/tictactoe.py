@@ -15,6 +15,8 @@ class TicTacToe:
     SEATS = ("X", "O")
     SUPPORTS_BOT = True
     SWAP_ON_REMATCH = False
+    CHOOSE_SEAT = True
+    BOT_CHATS = False
 
     board: list[str | None] = field(default_factory=lambda: [None] * 9)
     turn: str = "X"
@@ -24,6 +26,8 @@ class TicTacToe:
     moves: int = 0  # moves played in the current round
     history: list[str] = field(default_factory=list)  # this round's moves, e.g. ["X5", "O1"]
     scores: dict[str, int] = field(default_factory=lambda: {"X": 0, "O": 0, "draw": 0})
+    results: list[str] = field(default_factory=list)  # how each finished round ended, oldest first: "X", "O" or "draw"
+    rematch_offer: str | None = None  # the mark that has asked for another round
 
     @property
     def started(self) -> bool:
@@ -59,12 +63,28 @@ class TicTacToe:
             if self.board[a] == self.board[b] == self.board[c] == mark:
                 self.winner, self.line = mark, (a, b, c)
                 self.scores[mark] += 1
+                self.results.append(mark)
                 return
         if self.moves == 9:
             self.winner = "draw"
             self.scores["draw"] += 1
+            self.results.append("draw")
             return
         self.turn = "O" if mark == "X" else "X"
+
+    def offer_rematch(self, seat: str) -> bool:
+        """Ask for another round. True when the other side had already asked, so it can begin."""
+        if not self.winner:
+            raise MoveError("The game isn't over yet.")
+        if self.rematch_offer and self.rematch_offer != seat:
+            return True
+        self.rematch_offer = seat
+        return False
+
+    def swap_sides(self) -> None:
+        """The room swapped who plays which mark, so what has been won stays with the players."""
+        self.scores["X"], self.scores["O"] = self.scores["O"], self.scores["X"]
+        self.results = [{"X": "O", "O": "X"}.get(result, result) for result in self.results]
 
     def rematch(self) -> None:
         if not self.winner:
@@ -73,6 +93,7 @@ class TicTacToe:
         self.board = [None] * 9
         self.winner, self.line, self.moves = None, None, 0
         self.history = []
+        self.rematch_offer = None
         # The player who went second last time goes first.
         self.turn = "X" if self.round % 2 == 1 else "O"
 
@@ -85,4 +106,6 @@ class TicTacToe:
             "round": self.round,
             "history": list(self.history),
             "scores": dict(self.scores),
+            "results": list(self.results),
+            "rematch_offer": self.rematch_offer,
         }

@@ -19,13 +19,13 @@ function fenBoard(fen: string): Record<string, string> {
 const seat = (id: string) => ({ id, username: id })
 const STATES: Record<string, unknown> = {
   'tic-tac-toe': {
-    board: ['X', 'O', null, null, 'X', 'O', 'O', null, 'X'].map((m, i) => (i === 8 ? null : m)),
+    board: ['X', 'O', null, null, 'X', 'O', null, null, 'X'],
     turn: 'X',
-    winner: null,
-    line: null,
+    winner: 'X',
+    line: [0, 4, 8],
     round: 1,
-    history: ['X5', 'O2', 'X1', 'O6', 'X9'].slice(0, 4).concat('O7'),
-    scores: { X: 0, O: 0, draw: 0 },
+    history: ['X5', 'O2', 'X1', 'O6', 'X9'],
+    scores: { X: 1, O: 0, draw: 0 },
     seats: { X: seat('a'), O: seat('b') },
   },
   chess: {

@@ -65,8 +65,7 @@ respond to clicks. Names, ratings and clocks are sample data.
 ## Notes for later phases
 
 - **Strength:** 1100, 1500 and 1900 are the Maia bots. Show them only when they are installed.
-- **Not built yet:** draw offers, sounds and PGN export appear in the mockups but need Phase 4. Flip board and a choice
-  of board theme are in the mockup's menu but in no phase yet.
+- **Not built yet:** flip board and a choice of board theme are in the mockup's menu but in no phase.
 - **Bot games:** no Chat tab.
 - **Mobile:** the mockups only stack on narrow screens. The built layout (Phase 3) puts each player directly above or
   below an edge-to-edge board, with the moves on one line under it.

@@ -64,10 +64,17 @@ def test_sides_are_locked_once_a_move_is_played(client):
         assert "locked" in next_of(bo, "error")["message"]
 
 
-def test_sides_cannot_be_chosen_in_tic_tac_toe(client):
+def test_tic_tac_toe_lets_the_player_take_o(client):
     with connect(client, "tic-tac-toe:s8", seat="O") as ws:
-        assert next_of(ws, "state")["game"]["seats"]["X"]["username"] == "ada"
-        ws.send_json({"type": "seat", "seat": "O"})
+        assert next_of(ws, "state")["game"]["seats"]["O"]["username"] == "ada"
+        with connect(client, "tic-tac-toe:s8", "b", "bo") as bo:
+            assert next_of(bo, "state")["game"]["seats"]["X"]["username"] == "bo"
+
+
+def test_sides_cannot_be_chosen_in_cricket(client):
+    with connect(client, "cricket:s10") as ws:
+        next_of(ws, "state")
+        ws.send_json({"type": "seat", "seat": "away"})
         assert "can't choose sides" in next_of(ws, "error")["message"]
 
 
@@ -123,11 +130,12 @@ def test_an_old_invite_is_forgotten(client, monkeypatch):
 
 
 def test_the_chat_says_which_game_has_started(client):
-    with connect(client, "chess:s11") as ada, connect(client, "chess:s11", "b", "bo"):
+    with connect(client, "chess:s11") as ada, connect(client, "chess:s11", "b", "bo") as bo:
         note = next_of(ada, "chat", lambda m: m.get("system"))
         assert note["text"] == "Game 1 started" and note["from"] == "system" and note["at"]
         ada.send_json({"type": "resign"})
         next_of(ada, "state", lambda m: m["game"]["winner"])
         ada.send_json({"type": "rematch"})
+        bo.send_json({"type": "rematch"})
         note = next_of(ada, "chat", lambda m: m.get("system"))
         assert note["text"] == "Game 2 started"

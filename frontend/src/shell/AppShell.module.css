@@ -246,7 +246,9 @@
   }
 
   .topbarInner {
+    grid-template-columns: 1fr auto; /* the menu is at the bottom here */
     height: 52px;
+    padding: 0 var(--space-4);
   }
 
   .main {
@@ -311,36 +313,21 @@
   justify-content: flex-end;
 }
 
-/* "Menu" heading over the links: sidebar only. */
-.navLabel {
-  display: none;
-}
-
 /* ---------- Sidebar (720px and wider) ----------
-   The header becomes a left sidebar in the Playline palette: indigo-navy, the logo at the top, the menu down the
-   side with the current page as a magenta-to-blue pill, and the theme button at the bottom. From 720 to 1099px it is
+   The header becomes a left sidebar: the logo at the top, the menu down the side with the current page on a filled
+   row, and the theme button at the bottom. From 720 to 1099px it is
    a narrow rail of icons. The pages' --topbar-height becomes 0 because nothing sits above them any more. */
 @media (min-width: 720px) {
   .shell {
     --topbar-height: 0px;
     --sidebar-w: 248px;
-    --side-bg: #101117;
-    --side-line: #1f2029;
-    --side-text: #ffffff;
-    --side-muted: #a1a3b3;
-    --side-chip: rgb(255 255 255 / 0.06);
-    --side-hover: rgb(255 255 255 / 0.05);
+    --side-bg: var(--surface);
+    --side-line: var(--border);
+    --side-text: var(--text);
+    --side-muted: var(--text-muted);
+    --side-hover: var(--overlay);
     display: grid;
     grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
-  }
-
-  :global([data-theme='light']) .shell {
-    --side-bg: #ffffff;
-    --side-line: #e3e5f2;
-    --side-text: #15172e;
-    --side-muted: #5b5f8a;
-    --side-chip: rgb(21 23 46 / 0.05);
-    --side-hover: rgb(21 23 46 / 0.04);
   }
 
   .topbar,
@@ -391,21 +378,9 @@
     padding: 0 var(--space-2);
   }
 
-  .navLabel {
-    display: block;
-    margin: 0 0 var(--space-2);
-    padding: 0 var(--space-3);
-    color: var(--side-muted);
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    opacity: 0.7;
-  }
-
   .topnav .tabs {
     flex-direction: column;
-    gap: 6px;
+    gap: 2px;
     padding: 0;
     border: 0;
     background: none;
@@ -417,21 +392,16 @@
 
   .topnav .tab {
     gap: 12px;
-    padding: 8px 12px 8px 8px;
-    border-radius: 14px;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
     color: var(--side-muted);
     font-size: 15px;
     font-weight: 600;
     transition: color 200ms var(--glide), background-color 200ms var(--glide);
   }
 
-  /* each icon sits in its own small rounded square */
   .topnav .tab svg {
-    box-sizing: content-box;
     flex: none;
-    padding: 7px;
-    background: var(--side-chip);
-    border-radius: 10px;
   }
 
   .topnav .tab:hover {
@@ -441,13 +411,8 @@
 
   .topnav .active,
   .topnav .active:hover {
-    background: linear-gradient(90deg, #d62ee8, #4b5bff);
-    color: #fff;
-    box-shadow: 0 8px 22px rgb(150 60 230 / 0.3);
-  }
-
-  .topnav .active svg {
-    background: rgb(255 255 255 / 0.2);
+    background: var(--overlay-strong);
+    color: var(--side-text);
   }
 }
 
@@ -486,7 +451,7 @@
 
   .collapse {
     position: absolute;
-    top: 96px; /* level with the "Menu" label, clear of the logo */
+    top: 96px; /* clear of the logo */
     right: -14px;
     z-index: 2;
     display: grid;
@@ -534,13 +499,9 @@
     display: none;
   }
 
-  .shell[data-rail] .navLabel {
-    display: none;
-  }
-
   .shell[data-rail] .topnav .tab {
     justify-content: center;
-    padding: 8px;
+    padding: 12px;
   }
 
   .shell[data-rail] .topnav .tab span {

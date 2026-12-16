@@ -2,7 +2,7 @@
 
     easy    plays a random legal move
     medium  takes a win, blocks yours, otherwise likes the centre and corners (it can still be tricked)
-    jkw     "jkw Chess Bot": a Q-learning bot loaded from a trained table (backend/bots/jkw_chess_bot.pkl)
+    jkw     "Hard Bot": a Q-learning bot loaded from a trained table (backend/bots/jkw_chess_bot.pkl)
 
 A bot is anything with `id`, `name` and `choose(board, mark) -> cell`. The board is a list of nine cells holding
 "X", "O" or None, numbered 0 to 8 row by row.
@@ -112,13 +112,13 @@ def read_table(path: Path) -> dict[tuple[str, int], float]:
 
 @dataclass
 class QTableBot:
-    """"jkw Chess Bot". Values are looked up from the bot's own point of view: M = my piece, T = theirs, . = empty,
+    """"Hard Bot". Values are looked up from the bot's own point of view: M = my piece, T = theirs, . = empty,
     so the one table plays either side. It takes the legal move with the highest value, breaking ties at random.
     A position it never saw has no values, so it plays a random move there."""
 
     table: dict[tuple[str, int], float]
     id: str = "bot-jkw"
-    name: str = "jkw Chess Bot"
+    name: str = "Hard Bot"
 
     def choose(self, board: Board, mark: str) -> int:
         state = "".join("." if cell is None else "M" if cell == mark else "T" for cell in board)
@@ -137,17 +137,17 @@ def _load_table(path: str, modified: float) -> dict[tuple[str, int], float]:
 def jkw_table(custom_path: str = "") -> dict[tuple[str, int], float]:
     path = Path(custom_path) if custom_path else DEFAULT_TABLE
     if not path.is_file():
-        raise BotUnavailable("the jkw Chess Bot model file is not installed")
+        raise BotUnavailable("the jkw bot's model file is not installed")
     try:
         return _load_table(str(path), path.stat().st_mtime)
     except (pickle.UnpicklingError, EOFError, ValueError, AttributeError, ImportError, IndexError) as exc:
-        raise BotUnavailable(f"the jkw Chess Bot model could not be read: {exc}") from exc
+        raise BotUnavailable(f"the jkw bot's model could not be read: {exc}") from exc
 
 
 INFO = [
-    {"id": "easy", "name": "Easy Bot", "description": "Plays at random. Good for warming up."},
-    {"id": "medium", "name": "Medium Bot", "description": "Takes wins and blocks yours, but can be tricked."},
-    {"id": "jkw", "name": "jkw Chess Bot", "description": "A trained Q-learning bot. Tough to beat."},
+    {"id": "easy", "name": "Easy Bot", "description": "Plays at random."},
+    {"id": "medium", "name": "Medium Bot", "description": "Takes wins and blocks yours."},
+    {"id": "jkw", "name": "Hard Bot", "description": "Never loses. A draw is a good result."},
 ]
 
 

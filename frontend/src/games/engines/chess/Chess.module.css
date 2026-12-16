@@ -76,9 +76,12 @@
   box-shadow: inset 0 0 0 3px var(--accent);
 }
 
-.square:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
+/* Two rings, dark and light, so it shows on every square, piece and highlight. */
+.square:focus-visible,
+.square.open:focus-visible:hover {
+  outline: 3px solid #1b1a17;
+  outline-offset: -3px;
+  box-shadow: inset 0 0 0 5px #fff;
   z-index: 1;
 }
 
@@ -88,6 +91,10 @@
 
 .selected {
   background-image: linear-gradient(var(--b-select), var(--b-select));
+}
+
+.premove {
+  background-image: linear-gradient(var(--b-premove), var(--b-premove));
 }
 
 .check {
@@ -148,6 +155,23 @@
 .file {
   right: 0.6cqw;
   bottom: 0.5cqw;
+}
+
+/* Read out, not shown. */
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Rows and cells are there for screen readers; the squares sit directly on the board's grid. */
+.row,
+.cell {
+  display: contents;
 }
 
 .area {
@@ -222,13 +246,99 @@
   color: #fdfbf6;
 }
 
-/* Above the tabs once the game is over. */
+/* Above the tabs once the game is over: the score, how it ended and what to do next. */
 .result {
-  margin: 0;
-  padding: var(--space-4);
+  display: grid;
+  gap: var(--s-3);
+  padding: var(--s-4);
   border-bottom: 1px solid var(--border);
-  font-size: 18px;
+}
+
+.result:focus {
+  outline: none; /* it only holds the keyboard's place */
+}
+
+.resultLine {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+  margin: 0;
   font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.resultLine b {
+  flex: none;
+  font-size: var(--f-24);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.resultNote {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--f-13);
+}
+
+.resultRow {
+  display: flex;
+  gap: var(--s-2);
+}
+
+.resultRow > button {
+  flex: 1;
+  padding-inline: var(--s-2);
+  white-space: nowrap;
+}
+
+.resultLinks {
+  display: flex;
+  gap: var(--s-5);
+}
+
+.resultLinks button {
+  min-height: 24px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: var(--r-1);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--f-13);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.resultLinks button:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.resultLinks button:disabled {
+  color: var(--c-text-3);
+  cursor: default;
+}
+
+.resultLinks button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* The opponent's draw offer, with its two answers. */
+.offer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.offer p {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 /* The pieces a player has taken, strongest first and pieces of a kind tucked together, then how far they are ahead.

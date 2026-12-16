@@ -29,5 +29,6 @@ export const engines: Record<string, () => Promise<EngineModule>> = {
   'face-board': () => import('./engines/face-board'),
   'one-card': () => import('./engines/one-card'),
   roulette: () => import('./engines/roulette'),
+  'race-car-x': () => import('./engines/race-car-x'),
   dogfight: () => import('./engines/dogfight'),
 }

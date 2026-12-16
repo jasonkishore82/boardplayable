@@ -1,5 +1,6 @@
 """Verifies Supabase access tokens so the API knows who is calling."""
 
+import logging
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -19,6 +20,13 @@ class User:
 
 class InvalidToken(Exception):
     pass
+
+
+log = logging.getLogger(__name__)
+
+# Seconds of clock difference to allow between this server and Supabase, which stamps when each token was
+# issued. Without it a server whose clock runs a little slow turns away every fresh token as "not yet valid".
+CLOCK_LEEWAY = 300
 
 
 @lru_cache
@@ -44,6 +52,7 @@ def verify_token(token: str, settings: Settings) -> User:
             key,
             algorithms=[alg] if alg in {"HS256", "RS256", "ES256"} else [],
             audience=settings.supabase_jwt_audience,
+            leeway=CLOCK_LEEWAY,
         )
     except InvalidToken:
         raise
@@ -66,4 +75,5 @@ def current_user(
     try:
         return verify_token(credentials.credentials, settings)
     except InvalidToken as exc:
+        log.warning("Rejected access token: %s", exc)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid access token") from exc

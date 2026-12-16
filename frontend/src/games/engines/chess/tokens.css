@@ -3,6 +3,8 @@
    Imported by the chess engine (index.tsx), which puts `data-chess` on the chess page's root and on anything it draws
    outside that root, such as the resign dialog. Everything is scoped to [data-chess] so the rest of the app keeps its own tokens.
 
+   Tic-tac-toe has the same look: it imports this file and puts `data-chess` on its page too.
+
    Board theme: set data-board="slate" | "walnut" | "sage" on the same element (slate is the default).
    Light mode follows the app's [data-theme='light'] on <html>. */
 
@@ -60,10 +62,11 @@
   /* Board, slate theme (default). */
   --b-light: #dfe3e6;
   --b-dark: #8a98a5;
-  --b-coord-on-light: #6f7d8a; /* coordinates use the other square's colour */
-  --b-coord-on-dark: #eef1f3;
+  --b-coord-on-light: #56636f; /* coordinates: a deep shade of the squares, 4.5:1 or better on both */
+  --b-coord-on-dark: #1f272e;
   --b-last: rgb(212 162 76 / 0.45); /* last move: the accent, mixed into the square */
   --b-select: rgb(212 162 76 / 0.6);
+  --b-premove: rgb(70 104 168 / 0.55); /* a move waiting for its turn: blue, so it is not taken for one that was played */
   --b-hint: rgb(20 20 20 / 0.22); /* legal-move dots and capture rings */
   --b-check: radial-gradient(circle, rgb(229 83 75 / 0.9) 0%, rgb(229 83 75 / 0.5) 45%, transparent 75%);
 
@@ -75,15 +78,15 @@
 [data-chess][data-board='walnut'] {
   --b-light: #ecd9b9;
   --b-dark: #a87b55;
-  --b-coord-on-light: #a87b55;
-  --b-coord-on-dark: #ecd9b9;
+  --b-coord-on-light: #76502f;
+  --b-coord-on-dark: #21140a;
 }
 
 [data-chess][data-board='sage'] {
   --b-light: #e5e8dc;
   --b-dark: #7f9a76;
-  --b-coord-on-light: #7f9a76;
-  --b-coord-on-dark: #e5e8dc;
+  --b-coord-on-light: #4b6143;
+  --b-coord-on-dark: #172213;
 }
 
 /* Light mode: same structure, inverted neutrals. The accent darkens so it keeps contrast on white. */
@@ -102,7 +105,7 @@
   --c-accent-hover: #7d5714;
   --c-on-accent: #ffffff;
   --c-danger: #c7372f;
-  --c-win: #3f8a3f;
+  --c-win: #2f7532;
   --c-loss: #c7372f;
   --elev: 0 1px 2px rgb(0 0 0 / 0.08), 0 6px 16px rgb(0 0 0 / 0.1);
 }

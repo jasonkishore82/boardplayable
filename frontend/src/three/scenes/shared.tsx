@@ -118,7 +118,11 @@ export function SceneLights({ mode }: { mode: SceneMode }) {
         shadow-camera-right={7}
         shadow-camera-top={7}
         shadow-camera-bottom={-7}
+        // A short range around the board. The bias is a share of it, so a long one leaves gaps under the pieces.
+        shadow-camera-near={2}
+        shadow-camera-far={24}
         shadow-bias={-0.0004}
+        shadow-normalBias={0.01}
       />
       <pointLight position={[-6, 3.5, -4]} intensity={cinematic ? 42 : 26} color={COLORS.accent} />
       <pointLight position={[6, 3.5, -5]} intensity={cinematic ? 42 : 26} color={COLORS.pink} />

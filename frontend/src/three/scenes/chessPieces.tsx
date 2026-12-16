@@ -1,5 +1,5 @@
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
-import { useMemo, useRef, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { LatheGeometry, MeshStandardMaterial, Vector2, type Group } from 'three'
 import { COLORS } from './shared'
 
@@ -153,7 +153,8 @@ const SLIDE_SECONDS = 0.5
 /** A chess piece standing on a square. When it has just moved it glides there with a little hop. */
 export function Piece({ letter, position, materials, slideFrom, onClick, onPointerOver }: PieceProps) {
   const ref = useRef<Group>(null)
-  const elapsed = useRef(slideFrom ? 0 : SLIDE_SECONDS)
+  const [still] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const elapsed = useRef(slideFrom && !still ? 0 : SLIDE_SECONDS)
   const white = letter === letter.toUpperCase()
 
   useFrame((_, delta) => {
@@ -172,7 +173,7 @@ export function Piece({ letter, position, materials, slideFrom, onClick, onPoint
   return (
     <group
       ref={ref}
-      position={slideFrom ? [slideFrom[0], 0, slideFrom[1]] : position}
+      position={slideFrom && !still ? [slideFrom[0], 0, slideFrom[1]] : position}
       onClick={onClick}
       onPointerOver={onPointerOver}
     >

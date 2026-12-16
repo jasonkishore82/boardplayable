@@ -114,6 +114,11 @@ position. In a game with no clock, "To move" stands where the clock would be.
 
 ### Phase 4: The full game (about 1–2 weeks)
 
+**Status: done (2026-12-12).** Choices the plan left open: either side may abort until both have moved; a draw offer ends
+when it is declined or the other side moves, and can be repeated only after another move; the computer takes no draw
+offers; a takeback makes the game unrated and does not return the time used; a premove always promotes to a queen. Draw
+offers and premoves are not shown on the 3D board.
+
 - Draw offers and an abort option before move 2.
 - Takeback against bots. Rematch becomes an offer the other player accepts, rather than starting instantly.
 - Premoves, plus sounds for move, capture, check and low time, with a mute option.
@@ -122,6 +127,16 @@ position. In a game with no clock, "To move" stands where the clock would be.
 - Chat and quick replies only in games against people.
 
 ### Phase 5: Hardening (about 1 week)
+
+**Status: done except the usability test (2026-12-12),** which needs real players. Its script and results sheet are in
+[USABILITY_TEST.md](chess-design/USABILITY_TEST.md). Choices the plan left open: the board is one stop for Tab, and the
+arrow keys move over it; after a mouse click they step through the moves instead, as they do everywhere off the board. The
+3D board cannot be played with the keyboard, and says so to screen readers. The coordinates are darker than first
+designed, so they can be read on both square colours.
+
+The screenshots are in `frontend/visual/`. From `frontend/`, `python visual/check.py` compares the main screens with the
+saved pictures and checks keyboard play; `--update` saves new ones after an intended change. It is run by hand, and the
+pictures only match on Windows.
 
 - Full keyboard play and screen-reader labels.
 - Reduced-motion support.

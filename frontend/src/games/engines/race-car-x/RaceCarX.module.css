@@ -1,0 +1,488 @@
+/* Race Car X fills the whole window, over the app's shell, with its own dark colours whatever the theme.
+   The accent is racing red; the lights are the start gantry's. */
+.app {
+  --rx-text: #f5f6f8;
+  --rx-dim: #b8bec9;
+  --rx-panel: rgb(14 16 22 / 0.78);
+  --rx-line: rgb(255 255 255 / 0.16);
+  --rx-accent: #e23b2e;
+  --rx-gold: #ffd36a;
+  position: fixed;
+  inset: 0;
+  z-index: 1100; /* above the app's tab dock (1000); the component is portalled into <body> */
+  background: #9fb4c8;
+  color: var(--rx-text);
+  font: 15px/1.4 var(--font-sans);
+  user-select: none;
+}
+
+.stage {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+
+.stage canvas {
+  display: block;
+}
+
+/* ---------- menu ---------- */
+.menu,
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 16px;
+  overflow: auto;
+}
+
+.menu {
+  justify-content: flex-start;
+  background: linear-gradient(90deg, rgb(8 10 16 / 0.72), rgb(8 10 16 / 0.15) 60%, transparent);
+}
+
+.overlay {
+  background: rgb(6 8 14 / 0.5);
+}
+
+.leave {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  background: var(--rx-panel);
+  border: 1px solid var(--rx-line);
+  border-radius: 999px;
+  color: var(--rx-text);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.leave:hover {
+  border-color: var(--rx-accent);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(400px, 100%);
+  margin: auto 0;
+  padding: 24px 22px;
+  background: var(--rx-panel);
+  border: 1px solid var(--rx-line);
+  border-radius: 20px;
+  backdrop-filter: blur(10px);
+}
+
+.menu .panel {
+  margin: 64px 0 auto 24px;
+}
+
+.title {
+  margin: 0;
+  font-size: 40px;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.title span {
+  color: var(--rx-accent);
+}
+
+.h2 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.tag {
+  margin: 0;
+  color: var(--rx-dim);
+  font-size: 14px;
+}
+
+.overlay .tag {
+  text-align: center;
+}
+
+.label {
+  margin: 6px 0 0;
+  color: var(--rx-dim);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.paints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.paint,
+.custom span {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 2px solid rgb(255 255 255 / 0.25);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.paint[aria-checked='true'] {
+  border-color: #fff;
+  box-shadow: 0 0 0 3px rgb(255 255 255 / 0.25);
+}
+
+.custom {
+  position: relative;
+  display: grid;
+}
+
+.custom input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.custom span {
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-weight: 800;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.6);
+  border-style: dashed;
+  pointer-events: none;
+}
+
+.custom:focus-within span {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.grid3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.choices {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.choices button,
+.views button {
+  flex: 1;
+  padding: 8px 10px;
+  background: rgb(255 255 255 / 0.06);
+  border: 1px solid var(--rx-line);
+  border-radius: 10px;
+  color: var(--rx-text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.choices button[aria-pressed='true'],
+.views button[aria-pressed='true'] {
+  background: var(--rx-text);
+  border-color: var(--rx-text);
+  color: #121318;
+}
+
+.go,
+.ghost {
+  padding: 12px 20px;
+  border-radius: 999px;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.go {
+  margin-top: 8px;
+  background: var(--rx-accent);
+  border: none;
+  color: #fff;
+  font-size: 17px;
+}
+
+.go:hover {
+  filter: brightness(1.08);
+}
+
+.ghost {
+  background: transparent;
+  border: 1px solid var(--rx-line);
+  color: var(--rx-text);
+}
+
+.keys {
+  margin: 0;
+  color: var(--rx-dim);
+  font-size: 12px;
+  text-align: center;
+}
+
+/* ---------- in the race ---------- */
+.board {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 16px;
+  background: var(--rx-panel);
+  border: 1px solid var(--rx-line);
+  border-radius: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pos b {
+  font-size: 40px;
+  font-weight: 900;
+  font-style: italic;
+  line-height: 1;
+}
+
+.pos small {
+  color: var(--rx-dim);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.lines {
+  display: grid;
+  gap: 1px;
+  font-size: 13px;
+}
+
+.lines b {
+  font-size: 15px;
+}
+
+.corner {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 2;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.views {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  background: var(--rx-panel);
+  border: 1px solid var(--rx-line);
+  border-radius: 12px;
+}
+
+.views button {
+  padding: 6px 10px;
+  border: none;
+  font-size: 13px;
+}
+
+.round {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  background: var(--rx-panel);
+  border: 1px solid var(--rx-line);
+  border-radius: 50%;
+  color: var(--rx-text);
+  cursor: pointer;
+}
+
+.speedo {
+  position: absolute;
+  right: 20px;
+  bottom: 18px;
+  z-index: 2;
+  display: grid;
+  justify-items: end;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 10px rgb(0 0 0 / 0.55);
+}
+
+.speedo b {
+  font-size: 54px;
+  font-weight: 900;
+  font-style: italic;
+  line-height: 1;
+}
+
+.speedo small {
+  color: var(--rx-dim);
+  font-weight: 700;
+}
+
+.lights {
+  position: absolute;
+  top: 18%;
+  left: 50%;
+  z-index: 2;
+  display: flex;
+  gap: 10px;
+  padding: 12px 16px;
+  background: #15161a;
+  border-radius: 14px;
+  transform: translateX(-50%);
+}
+
+.lights span {
+  width: 34px;
+  height: 34px;
+  background: #3a0f0f;
+  border-radius: 50%;
+}
+
+.lights span[data-on] {
+  background: #ff2a1c;
+  box-shadow: 0 0 18px #ff2a1c;
+}
+
+.flash {
+  position: absolute;
+  top: 16%;
+  left: 50%;
+  z-index: 2;
+  color: #3ddc5a;
+  font-size: 64px;
+  font-weight: 900;
+  font-style: italic;
+  text-shadow: 0 4px 20px rgb(0 0 0 / 0.5);
+  transform: translateX(-50%);
+}
+
+.warn {
+  position: absolute;
+  top: 30%;
+  left: 50%;
+  z-index: 2;
+  padding: 6px 14px;
+  background: rgb(226 59 46 / 0.85);
+  border-radius: 999px;
+  font-weight: 700;
+  transform: translateX(-50%);
+}
+
+.results {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: place;
+  font-variant-numeric: tabular-nums;
+}
+
+.results li {
+  display: grid;
+  grid-template-columns: 26px 14px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  font-size: 14px;
+  counter-increment: place;
+}
+
+.results li::before {
+  content: counter(place);
+  color: var(--rx-dim);
+  font-weight: 700;
+}
+
+.results li[data-you] {
+  background: rgb(255 255 255 / 0.1);
+  font-weight: 800;
+}
+
+.dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.5);
+}
+
+/* ---------- touch pedals ---------- */
+.touch {
+  position: absolute;
+  right: 16px;
+  bottom: 96px;
+  left: 16px;
+  z-index: 3;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.pad {
+  display: flex;
+  gap: 12px;
+  pointer-events: auto;
+}
+
+.pad button {
+  width: 76px;
+  height: 76px;
+  background: rgb(14 16 22 / 0.55);
+  border: 1px solid var(--rx-line);
+  border-radius: 18px;
+  color: var(--rx-text);
+  font: inherit;
+  font-size: 22px;
+  font-weight: 800;
+  touch-action: none;
+}
+
+.pad button:active {
+  background: rgb(255 255 255 / 0.25);
+}
+
+.pad .brake,
+.pad .gas {
+  font-size: 15px;
+}
+
+.pad .gas {
+  height: 110px;
+  margin-top: -34px;
+  background: rgb(61 220 90 / 0.4);
+}
+
+@media (max-width: 640px) {
+  .menu .panel {
+    margin: 64px auto auto;
+  }
+
+  .board {
+    top: 64px;
+  }
+
+  .views button {
+    padding: 6px 8px;
+  }
+}

@@ -1,3 +1,5 @@
+import asyncio
+
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect, status
 
 from ..auth import InvalidToken, verify_token
@@ -61,4 +63,5 @@ async def room_socket(
     except WebSocketDisconnect:
         pass
     finally:
-        await rooms.leave(room, user)
+        # Shielded, so the others hear about it even when this connection's task is being cancelled.
+        await asyncio.shield(rooms.leave(room, user))

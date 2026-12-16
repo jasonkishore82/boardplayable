@@ -1,11 +1,17 @@
-import { useFrame, type ThreeEvent } from '@react-three/fiber'
-import { useRef, useState } from 'react'
-import type { Group } from 'three'
-import { canPlay, type TttState } from '../../games/engines/tic-tac-toe/rules'
+import type { ThreeEvent } from '@react-three/fiber'
+import { useState } from 'react'
+import { canPlay, lastCell, type TttState } from '../../games/engines/tic-tac-toe/rules'
 import { GameCanvas } from '../GameCanvas'
-import { CameraRig, COLORS, Floor, SceneLights, type SceneProps } from './shared'
+import { CameraRig, Floor, SceneLights, type SceneProps } from './shared'
 
 const SPACING = 1.5
+
+// The flat board's colours (chess/tokens.css and TicTacToe.module.css).
+const LINE = '#8a98a5'
+const SQUARE = '#dfe3e6'
+const LIT = '#dac6a1'
+const HOVER = '#c9d0d6'
+const INK = { X: '#1b1a17', O: '#7d5714' }
 
 /** Tile 0 to 8 to a place on the board: three columns along x, three rows along z. */
 const cellXZ = (cell: number): [number, number] => [((cell % 3) - 1) * SPACING, (Math.floor(cell / 3) - 1) * SPACING]
@@ -16,29 +22,27 @@ export default function TicTacToeScene({ game: raw, myId, send, mode }: ScenePro
   const cinematic = mode === 'cinematic'
   const [hover, setHover] = useState<number | null>(null)
 
-  // The square played last, from the history entries like "X5".
-  const lastEntry = game.history?.at(-1)
-  const lastCell = lastEntry ? Number(lastEntry.slice(1)) - 1 : null
-  const focus: [number, number, number] = lastCell !== null && lastCell >= 0 ? [cellXZ(lastCell)[0], 0, cellXZ(lastCell)[1]] : [0, 0, 0]
+  const last = lastCell(game)
+  const focus: [number, number, number] = last !== null ? [cellXZ(last)[0], 0, cellXZ(last)[1]] : [0, 0, 0]
 
   return (
     <GameCanvas camera={{ position: [0, 6, 7], fov: 38 }}>
       <fog attach="fog" args={['#ffffff', 14, 28]} />
       <SceneLights mode={mode} />
-      <Floor radius={11} />
+      <Floor radius={16} />
       <CameraRig mode={mode} focus={focus} distance={6.6} />
 
       {/* The slab the game is played on. */}
       <mesh position={[0, -0.14, 0]} receiveShadow castShadow>
         <boxGeometry args={[5.1, 0.28, 5.1]} />
-        <meshStandardMaterial color={COLORS.frame} roughness={0.35} metalness={0.5} />
+        <meshStandardMaterial color={LINE} roughness={0.8} />
       </mesh>
 
       {game.board.map((value, cell) => {
         const [x, z] = cellXZ(cell)
-        const winning = game.line?.includes(cell) ?? false
         const playable = !cinematic && canPlay(game, myId, cell)
-        const lit = winning || (playable && hover === cell)
+        // The winning three, or the last square played while the round is on.
+        const lit = game.line ? game.line.includes(cell) : !game.winner && cell === last
         return (
           <group key={cell} position={[x, 0, z]}>
             <mesh
@@ -57,15 +61,9 @@ export default function TicTacToeScene({ game: raw, myId, send, mode }: ScenePro
               onPointerOut={() => setHover((current) => (current === cell ? null : current))}
             >
               <boxGeometry args={[1.38, 0.18, 1.38]} />
-              <meshStandardMaterial
-                color={winning ? COLORS.gold : lit ? COLORS.accent : COLORS.dark}
-                emissive={winning ? COLORS.gold : lit ? COLORS.accent : '#000000'}
-                emissiveIntensity={winning ? 0.5 : lit ? 0.35 : 0}
-                roughness={0.4}
-                metalness={0.2}
-              />
+              <meshStandardMaterial color={lit ? LIT : playable && hover === cell ? HOVER : SQUARE} roughness={0.8} />
             </mesh>
-            {value && <Mark mark={value} glowing={winning} />}
+            {value && <Mark mark={value} />}
           </group>
         )
       })}
@@ -73,29 +71,11 @@ export default function TicTacToeScene({ game: raw, myId, send, mode }: ScenePro
   )
 }
 
-/** An X or an O that pops up when it is placed. */
-function Mark({ mark, glowing }: { mark: 'X' | 'O'; glowing: boolean }) {
-  const ref = useRef<Group>(null)
-  const age = useRef(0)
-  const color = mark === 'X' ? COLORS.accent : COLORS.pink
-
-  useFrame((state, delta) => {
-    const group = ref.current
-    if (!group) return
-    age.current += delta
-    // Pop in with a little overshoot, then breathe gently if it is part of the winning line.
-    const t = Math.min(age.current / 0.35, 1)
-    const overshoot = t < 1 ? 1 + Math.sin(t * Math.PI) * 0.25 : 1
-    const pulse = glowing ? 1 + Math.sin(state.clock.elapsedTime * 4) * 0.06 : 1
-    group.scale.setScalar(Math.max(0.0001, t * overshoot * pulse))
-  })
-
-  const material = (
-    <meshStandardMaterial color={color} emissive={color} emissiveIntensity={glowing ? 0.9 : 0.45} roughness={0.3} metalness={0.3} />
-  )
-
+/** An X or an O lying on its square. */
+function Mark({ mark }: { mark: 'X' | 'O' }) {
+  const material = <meshStandardMaterial color={INK[mark]} roughness={0.6} />
   return (
-    <group ref={ref} position={[0, 0.31, 0]} scale={0.0001}>
+    <group position={[0, 0.2, 0]}>
       {mark === 'X' ? (
         <>
           <mesh rotation-y={Math.PI / 4} castShadow>

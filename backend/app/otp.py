@@ -9,18 +9,26 @@ import hashlib
 import hmac
 import secrets
 from datetime import datetime, timedelta, timezone
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 from urllib.parse import quote
 
 import httpx
 from fastapi import Depends, HTTPException
 
 from .config import Settings, get_settings
+from .emails import code_email, logo_attachment
 
 CODE_TTL_MINUTES = 10
 RESEND_COOLDOWN_SECONDS = 30
 MAX_ATTEMPTS = 5
 BAD_CODE = "That code is wrong or has expired. Request a new one."
+
+# What a code is for. Each kind is stored under its own key, so a sign-up code can't reset a password.
+Purpose = Literal["signup", "reset"]
+
+
+def record_key(email: str, purpose: Purpose) -> str:
+    return email if purpose == "signup" else f"{purpose}:{email}"
 
 
 def new_code() -> str:
@@ -35,26 +43,21 @@ def parse_time(value: str) -> datetime:
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
-def email_bodies(code: str) -> tuple[str, str]:
-    html = (
-        '<div style="font-family:system-ui,sans-serif;max-width:420px">'
-        "<h2>Your Board Playable code</h2>"
-        f'<p style="font-size:30px;letter-spacing:8px;margin:16px 0"><strong>{code}</strong></p>'
-        f"<p>It expires in {CODE_TTL_MINUTES} minutes. If you didn&rsquo;t ask for this, ignore this email.</p>"
-        "</div>"
-    )
-    text = f"Your Board Playable code is {code}. It expires in {CODE_TTL_MINUTES} minutes."
-    return html, text
-
-
-async def deliver_email(resend_key: str, sender: str, email: str, code: str) -> None:
+async def deliver_email(resend_key: str, sender: str, email: str, code: str, purpose: Purpose = "signup") -> None:
     """Send the code with Resend. Raises a 502 when Resend refuses."""
-    html, text = email_bodies(code)
+    subject, html, text = code_email(code, CODE_TTL_MINUTES, purpose)
     async with httpx.AsyncClient(timeout=15) as client:
         res = await client.post(
             "https://api.resend.com/emails",
             headers={"Authorization": f"Bearer {resend_key}", "User-Agent": "boardplayable-api/1.0"},
-            json={"from": sender, "to": [email], "subject": "Your Board Playable code", "html": html, "text": text},
+            json={
+                "from": sender,
+                "to": [email],
+                "subject": subject,
+                "html": html,
+                "text": text,
+                "attachments": [logo_attachment()],
+            },
         )
     if res.status_code >= 400:
         raise HTTPException(502, "We couldn't send the email. Try again in a moment.")
@@ -66,26 +69,28 @@ class OtpGateway(Protocol):
     async def save_record(self, email: str, code_hash: str, expires_at: datetime, sent_at: datetime) -> None: ...
     async def set_attempts(self, email: str, attempts: int) -> None: ...
     async def delete_record(self, email: str) -> None: ...
-    async def send_email(self, email: str, code: str) -> None: ...
+    async def send_email(self, email: str, code: str, purpose: Purpose = "signup") -> None: ...
 
 
-async def issue_code(gateway: OtpGateway, email: str) -> str:
+async def issue_code(gateway: OtpGateway, email: str, purpose: Purpose = "signup") -> str:
     """Make a code, store its hash, and email it. Returns the code (the caller must not expose it in production)."""
+    key = record_key(email, purpose)
     now = datetime.now(timezone.utc)
-    record = await gateway.get_record(email)
+    record = await gateway.get_record(key)
     if record and now - parse_time(record["sent_at"]) < timedelta(seconds=RESEND_COOLDOWN_SECONDS):
         raise HTTPException(429, "Wait a few seconds before asking for another code.")
 
     code = new_code()
-    await gateway.save_record(email, gateway.hash(email, code), now + timedelta(minutes=CODE_TTL_MINUTES), now)
-    await gateway.send_email(email, code)
+    await gateway.save_record(key, gateway.hash(key, code), now + timedelta(minutes=CODE_TTL_MINUTES), now)
+    await gateway.send_email(email, code, purpose)
     return code
 
 
-async def check_code(gateway: OtpGateway, email: str, code: str) -> None:
-    """Raises unless `code` is the live code for `email`. A good code is used up."""
+async def check_code(gateway: OtpGateway, email: str, code: str, purpose: Purpose = "signup") -> None:
+    """Raises unless `code` is the live code for `email` and `purpose`. A good code is used up."""
+    key = record_key(email, purpose)
     now = datetime.now(timezone.utc)
-    record = await gateway.get_record(email)
+    record = await gateway.get_record(key)
     if not record or parse_time(record["expires_at"]) < now:
         raise HTTPException(400, BAD_CODE)
 
@@ -93,11 +98,11 @@ async def check_code(gateway: OtpGateway, email: str, code: str) -> None:
     if attempts >= MAX_ATTEMPTS:
         raise HTTPException(429, "Too many wrong codes. Request a new one.")
     # Count the try before checking it, so a failed request can't be retried for free.
-    await gateway.set_attempts(email, attempts + 1)
+    await gateway.set_attempts(key, attempts + 1)
 
-    if not hmac.compare_digest(record["code_hash"], gateway.hash(email, code)):
+    if not hmac.compare_digest(record["code_hash"], gateway.hash(key, code)):
         raise HTTPException(400, BAD_CODE)
-    await gateway.delete_record(email)
+    await gateway.delete_record(key)
 
 
 class HttpGateway:
@@ -161,8 +166,37 @@ class HttpGateway:
         )
         res.raise_for_status()
 
-    async def send_email(self, email: str, code: str) -> None:
-        await deliver_email(self.resend_key, self.sender, email, code)
+    async def send_email(self, email: str, code: str, purpose: Purpose = "signup") -> None:
+        await deliver_email(self.resend_key, self.sender, email, code, purpose)
+
+    async def find_user_id(self, email: str) -> str | None:
+        """The id of the account with this email, or None. Asks for a recovery link, which Supabase only makes for an
+        existing user; the link itself is never used or sent."""
+        res = await self._request(
+            "POST",
+            f"{self.url}/auth/v1/admin/generate_link",
+            headers=self._headers,
+            json={"type": "recovery", "email": email},
+        )
+        if res.status_code in (400, 404, 422):
+            return None
+        if res.status_code >= 400:
+            raise HTTPException(502, "We couldn't reset your password. Try again in a moment.")
+        data = res.json()
+        return data.get("id") or (data.get("user") or {}).get("id")
+
+    async def set_password(self, user_id: str, password: str) -> None:
+        res = await self._request(
+            "PUT",
+            f"{self.url}/auth/v1/admin/users/{quote(user_id, safe='')}",
+            headers=self._headers,
+            json={"password": password, "email_confirm": True},
+        )
+        if res.status_code == 422:
+            # Supabase refused the password itself (too weak for the project's rules).
+            raise HTTPException(400, res.json().get("msg") or "Choose a stronger password.")
+        if res.status_code >= 400:
+            raise HTTPException(502, "We couldn't save your new password. Try again in a moment.")
 
     async def sign_in_token(self, email: str) -> str:
         """Make sure the user exists (confirmed), then return a one-time token the browser can exchange for a session."""

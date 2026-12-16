@@ -1,50 +1,256 @@
+/* Colours, corners and spacing come from the tokens shared with chess (../chess/tokens.css). Nothing here moves. */
+
+.page {
+  /* Its own stacking layer, so the backdrop sits above the page's background but under the content. */
+  position: relative;
+  z-index: 0;
+  color: var(--text);
+
+  /* The marks are ink on a pale board, the same in light and dark mode. */
+  --t-x: #1b1a17;
+  --t-o: #7d5714;
+}
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--c-bg);
+}
+
+/* A backdrop chosen in Profile is already drawn behind every page. */
+:global([data-app-backdrop]) .backdrop {
+  display: none;
+}
+
+.area {
+  position: relative;
+  width: 100%;
+}
+
+/* ---------- The board ---------- */
+
+/* The lines are the board's own colour showing between the squares. */
 .board {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: var(--space-2);
+  gap: 4px;
   width: 100%;
+  background: var(--b-dark);
+}
+
+/* Rows and cells are there for screen readers; the squares sit directly on the board's grid. */
+.contents {
+  display: contents;
 }
 
 .cell {
   display: grid;
   place-items: center;
   aspect-ratio: 1;
-  padding: 18%;
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
+  padding: 20%;
+  background: var(--b-light);
+  border: 0;
+  border-radius: 0;
   cursor: default;
-  transition: background-color var(--duration) var(--ease), border-color var(--duration) var(--ease);
-}
-
-.cell.open {
-  cursor: pointer;
-}
-
-.cell.open:hover {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-}
-
-.cell:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
-.cell.won {
-  background: var(--accent-soft);
-  border-color: var(--accent);
 }
 
 .cell svg {
+  display: block;
   width: 100%;
   height: 100%;
 }
 
 .x {
-  color: var(--accent);
+  color: var(--t-x);
 }
 
 .o {
-  color: var(--text);
+  color: var(--t-o);
+}
+
+.lit {
+  background-image: linear-gradient(var(--b-last), var(--b-last));
+}
+
+.open {
+  cursor: pointer;
+}
+
+/* Your mark, faintly, on the free square under the mouse or the keyboard. */
+.cell .ghost {
+  visibility: hidden;
+  opacity: 0.25;
+}
+
+.open:focus-visible .ghost {
+  visibility: visible;
+}
+
+@media (hover: hover) {
+  .open:hover .ghost {
+    visibility: visible;
+  }
+}
+
+/* Two rings, dark and light, so it shows on every square. */
+.cell:focus-visible {
+  outline: 3px solid #1b1a17;
+  outline-offset: -3px;
+  box-shadow: inset 0 0 0 5px #fff;
+}
+
+/* ---------- The players ---------- */
+
+/* On a narrow screen this is a strip above or below the board. Its height never changes, so the board stays put. */
+.player {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: 20px 18px;
+  grid-template-areas:
+    'mark name wins'
+    'mark note wins';
+  align-items: center;
+  column-gap: var(--s-3);
+}
+
+/* The mark on a scrap of board, so it looks the same here as in play. */
+.mark {
+  display: grid;
+  grid-area: mark;
+  width: 36px;
+  height: 36px;
+  padding: 8px;
+  background: var(--b-light);
+  border-radius: var(--r-1);
+}
+
+.name {
+  grid-area: name;
+  overflow: hidden;
+  font-size: var(--f-15);
+  font-weight: 600;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* With no note under it, the name is level with the mark. */
+.name:not(:has(+ .note)) {
+  grid-row: 1 / -1;
+}
+
+.note {
+  grid-area: note;
+  color: var(--text-muted);
+  font-size: var(--f-13);
+  line-height: 18px;
+}
+
+.toMove {
+  display: inline-block;
+  padding: 0 6px;
+  background: var(--text);
+  border-radius: var(--r-1);
+  color: var(--bg);
+  font-size: var(--f-12);
+  font-weight: 600;
+}
+
+.wins {
+  grid-area: wins;
+  font-size: var(--f-32);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 38px;
+}
+
+@media (min-width: 1000px) {
+  .player {
+    padding: var(--s-3) var(--s-4);
+  }
+}
+
+/* ---------- The column ---------- */
+
+.result {
+  display: grid;
+  gap: var(--s-3);
+  padding: var(--s-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.resultLine {
+  margin: 0;
+  font-size: var(--f-18);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.resultRow {
+  display: flex;
+  gap: var(--s-2);
+}
+
+.resultRow > button {
+  flex: 1;
+  padding-inline: var(--s-2);
+  white-space: nowrap;
+}
+
+.rounds {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: var(--s-2) 0;
+  overflow-y: auto;
+  list-style: none;
+  font-size: var(--f-15);
+}
+
+.rounds li {
+  display: flex;
+  gap: var(--s-3);
+  padding: var(--s-1) var(--s-4);
+  overflow-wrap: anywhere;
+}
+
+.roundNumber {
+  flex: none;
+  min-width: 16px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.noRounds {
+  margin: 0;
+  padding: var(--s-3) var(--s-4);
+  color: var(--text-muted);
+  font-size: var(--f-15);
+}
+
+.round {
+  align-self: center;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--f-15);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 999px) {
+  .rounds {
+    max-height: 150px;
+  }
+}
+
+/* Read out, not shown. */
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

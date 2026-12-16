@@ -1,7 +1,7 @@
 // Free Fly engine, copied from gyro_games/free-fly (plain three.js, no React). Types are in FlyGame.d.ts.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { createShip } from './ship.js';
+import { createJet } from '../../../../features/assets/models/jetModel';
 
 // ---- Flight tuning ------------------------------------------------------
 const CRUISE = 42; // m/s
@@ -191,7 +191,7 @@ export class FlyGame {
     this._initSpace();
     this._initDust();
 
-    this.ship = createShip({ glow: 0x5ad1ff });
+    this.ship = createJet({ scale: 0.6, exhaustLight: true });
     scene.add(this.ship.group);
     this.pos = new THREE.Vector3();
   }

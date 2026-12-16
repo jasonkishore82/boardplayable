@@ -1,18 +1,22 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { useNavigate } from 'react-router-dom'
 import { Avatar } from '../../../components/Avatar'
 import { Button } from '../../../components/Button'
-import { playerAvatarUrls } from '../../../lib/avatars'
+import { isBotId, playerAvatarUrls } from '../../../lib/avatars'
 import { initials } from '../../../lib/initials'
 import type { GameEngineProps } from '../../registry'
-import { RoomTable, type TableContext } from '../../room/RoomTable'
+import { downloadDataUrl, exportName } from '../../room/export'
+import { RoomTable, type TableContext, type TableTools } from '../../room/RoomTable'
 import { BoardSlot } from '../../room/tableView'
 import { Board } from './Board'
-import { useBoardFit } from './boardFit'
+import { useBoardFit } from '../../room/boardFit'
 import styles from './Chess.module.css'
 import { NewGame } from './NewGame'
 import './tokens.css'
+import { pgnResult, toPgn } from './pgn'
 import { Piece } from './Piece'
+import { premoveTargets, type Premove } from './premove'
 import { PromotionPicker } from './Promotion'
 import { canStep, gameAt, shownPly, type Viewing } from './replay'
 import {
@@ -22,12 +26,16 @@ import {
   materialLead,
   movesText,
   myColor,
+  pieceColor,
   pieceName,
   statusLine,
   type ChessClock,
   type ChessState,
   type Color,
 } from './rules'
+import { sayTime, useAnnouncer } from './say'
+import { LOW_TIME, useGameSounds, useSoundSetting } from './sounds'
+import { useModal } from './useModal'
 
 const GAME_ID = 'chess'
 const TITLE = 'Chess'
@@ -52,6 +60,7 @@ function Table({ code, bot, seat, minutes }: { code: string; bot?: string; seat?
   // The earlier position being looked at, shared by the board and the move list.
   const [viewing, onView] = useState<Viewing>(null)
   const stepping = { viewing, onView }
+  const [sound, toggleSound] = useSoundSetting()
   const player = (side: 'top' | 'bottom') => (context: TableContext<ChessState>) => (
     <PlayerPanel {...context} viewing={viewing} side={side} />
   )
@@ -66,17 +75,20 @@ function Table({ code, bot, seat, minutes }: { code: string; bot?: string; seat?
       minutes={minutes}
       top={player('top')}
       bottom={player('bottom')}
-      status={(context) => <ResultLine {...context} />}
+      menuItems={[{ label: sound ? 'Turn sound off' : 'Turn sound on', onClick: toggleSound }]}
+      status={(context, tools) =>
+        context.game.winner ? <Result {...context} {...tools} /> : <DrawOffer {...context} />
+      }
       scores={({ game }) => <Moves game={game} {...stepping} />}
-      actions={(context) => <ResignButton {...context} />}
+      actions={(context) => <Actions {...context} onTakeBack={() => onView(null)} />}
     >
-      {(context) => <Play {...context} {...stepping} />}
+      {(context) => <Play {...context} {...stepping} sound={sound} />}
     </RoomTable>
   )
 }
 
 /** The board, showing the game as it stands or the earlier position the player has gone back to. */
-function Play({ game: live, myId, send, viewing, onView }: TableContext<ChessState> & Stepping) {
+function Play({ game: live, myId, send, viewing, onView, sound }: TableContext<ChessState> & Stepping & { sound: boolean }) {
   const ply = shownPly(live, viewing)
   const game = useMemo(() => gameAt(live, ply), [live, ply])
   const mine = myColor(game, myId)
@@ -86,13 +98,24 @@ function Play({ game: live, myId, send, viewing, onView }: TableContext<ChessSta
 
   const bothSeated = !!game.seats.white && !!game.seats.black
   const myTurn = !!mine && mine === game.turn && !game.winner && bothSeated
-  const targets = myTurn && selected ? (game.legal[selected] ?? []) : []
-  const flipped = mine === 'black' // you always play from the bottom
   // Nothing can be moved until both players are here.
   const waiting = game.live === false
+  const latest = ply === (live.history?.length ?? 0)
+  // While the other side thinks, a move can be planned.
+  const [premove, setPremove] = useState<Premove | null>(null)
+  const planning = !!mine && mine !== live.turn && !live.winner && bothSeated && !waiting && latest
+  const own = (square: string) => !!game.board[square] && pieceColor(game.board[square]) === mine
+  const movable = (square: string) =>
+    planning ? own(square) : myTurn && !waiting && latest && !!game.legal[square]
+  // The piece picked up stays up when the turn changes, unless it has been taken or cannot move.
+  const held = selected && movable(selected) ? selected : null
+  const targets = !held ? [] : planning ? premoveTargets(game.board, held) : (game.legal[held] ?? [])
+  const flipped = mine === 'black' // you always play from the bottom
   const boardRef = useRef<HTMLDivElement>(null)
   useBoardFit(boardRef)
   useArrowKeys(live, viewing, onView)
+  const [announcement, announce] = useAnnouncer(live, ply, myId)
+  useGameSounds(live, mine, sound, () => announce(`${LOW_TIME / 1000} seconds left.`))
 
   // The end of a game is always shown, even to someone looking at an earlier move.
   const over = !!live.winner
@@ -100,19 +123,53 @@ function Play({ game: live, myId, send, viewing, onView }: TableContext<ChessSta
     if (over) onView(null)
   }, [over, onView])
 
+  // Rematch is gone once the next game starts, so the keyboard carries on from the board.
+  const round = useRef(live.round)
+  useEffect(() => {
+    if (round.current === live.round) return
+    round.current = live.round
+    if (document.activeElement !== document.body) return
+    boardRef.current?.querySelector<HTMLElement>('[data-square][tabindex="0"]')?.focus({ preventScroll: true })
+  }, [live.round])
+
   // A piece picked up before stepping back is put down.
-  const latest = ply === (live.history?.length ?? 0)
   useEffect(() => {
     if (!latest) setSelected(null)
   }, [latest])
 
+  // The planned move is played the moment it is this player's turn, or dropped when it is no longer legal. A pawn that
+  // reaches the far end becomes a queen.
+  const toMove = !!mine && mine === live.turn && !live.winner
+  useEffect(() => {
+    if (!premove || !toMove) return
+    setPremove(null)
+    const { from, to } = premove
+    const answered = live.history?.length === premove.ply + 1 // not when a move was taken back instead
+    if (answered && live.legal[from]?.includes(to)) send({ type: 'move', from, to, promotion: 'q' })
+  }, [premove, toMove, live, send])
+  useEffect(() => setPremove(null), [live.winner, live.round])
+  useEffect(() => {
+    if (!premove) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPremove(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [premove])
+
   function pick(square: string) {
-    if (targets.includes(square) && selected) {
+    if (planning) {
+      const planned = !!held && targets.includes(square)
+      setPremove(planned ? { from: held, to: square, ply } : null)
+      setSelected(!planned && own(square) && square !== held ? square : null)
+      return
+    }
+    if (targets.includes(square) && held) {
       // A pawn reaching the far end asks what it should become before the move is sent.
-      if (isPromotion(game.board, selected, square)) setPromoting({ from: selected, to: square })
-      else send({ type: 'move', from: selected, to: square })
+      if (isPromotion(game.board, held, square)) setPromoting({ from: held, to: square })
+      else send({ type: 'move', from: held, to: square })
       setSelected(null)
-    } else if (game.legal[square] && square !== selected) {
+    } else if (game.legal[square] && square !== held) {
       setSelected(square)
     } else {
       setSelected(null)
@@ -120,7 +177,16 @@ function Play({ game: live, myId, send, viewing, onView }: TableContext<ChessSta
   }
 
   return (
-    <div className={styles.area}>
+    <div
+      className={styles.area}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') setSelected(null)
+      }}
+    >
+      <h1 className={styles.hidden}>Chess</h1>
+      <p className={styles.hidden} role="status">
+        {announcement}
+      </p>
       {promoting && myTurn && mine && (
         <PromotionPicker
           color={mine}
@@ -131,14 +197,28 @@ function Play({ game: live, myId, send, viewing, onView }: TableContext<ChessSta
           onCancel={() => setPromoting(null)}
         />
       )}
-      <div className={styles.boardWrap} ref={boardRef}>
+      <div
+        className={styles.boardWrap}
+        ref={boardRef}
+        onContextMenu={(event) => {
+          if (!premove) return
+          event.preventDefault() // a right-click takes the planned move back
+          setPremove(null)
+        }}
+      >
         <BoardSlot game={game}>
           <Board
             game={game}
             flipped={flipped}
-            selected={myTurn && !waiting ? selected : null}
-            targets={waiting ? [] : targets}
-            enabled={(square) => !waiting && myTurn && (!!game.legal[square] || targets.includes(square))}
+            selected={held}
+            targets={targets}
+            premove={latest ? premove : null}
+            movable={movable}
+            enabled={(square) =>
+              movable(square) ||
+              targets.includes(square) ||
+              (planning && !!premove && (square === premove.from || square === premove.to))
+            }
             onSquare={pick}
           />
         </BoardSlot>
@@ -147,60 +227,173 @@ function Play({ game: live, myId, send, viewing, onView }: TableContext<ChessSta
   )
 }
 
-/** Above the moves once the game is over: who won, and how. */
-function ResultLine({ game, myId }: TableContext<ChessState>) {
-  if (!game.winner) return null
-  return (
-    <p className={styles.result} aria-live="polite">
-      {statusLine(game, myId)}
-    </p>
-  )
-}
-
-/** Resign, at the foot of the column while you are playing. It asks first, in a pop-up over the page. */
-function ResignButton({ game, myId, send }: TableContext<ChessState>) {
-  const [asking, setAsking] = useState(false)
+/** The opponent's draw offer, above the moves, until it is answered. Playing on declines it too. */
+function DrawOffer({ game, myId, send }: TableContext<ChessState>) {
   const mine = myColor(game, myId)
-  const canResign = !!mine && !!game.seats.white && !!game.seats.black && !game.winner && game.live !== false
-  if (!canResign) return null
+  const from = game.draw_offer
   return (
     <>
-      <Button variant="secondary" onClick={() => setAsking(true)}>
-        Resign
-      </Button>
-      {asking && (
-        <ResignDialog
-          rated={game.seats.white?.rating != null && game.seats.black?.rating != null}
-          onResign={() => {
-            send({ type: 'resign' })
-            setAsking(false)
-          }}
-          onCancel={() => setAsking(false)}
-        />
+      {from && mine && from !== mine && (
+        <div className={styles.offer} role="group" aria-label="Draw offer">
+          <p>{game.seats[from]?.username ?? 'Your opponent'} offers a draw.</p>
+          <Button onClick={() => send({ type: 'draw' })}>Accept</Button>
+          <Button variant="secondary" onClick={() => send({ type: 'decline_draw' })}>
+            Decline
+          </Button>
+        </div>
       )}
     </>
   )
 }
 
-/** "Resign this game?" with Keep playing and Resign. Escape or a click outside keeps playing. */
-function ResignDialog({
-  rated,
-  onResign,
+/** Both players have a rating. The simpler bots have none, so games against them never count. */
+const isRated = ({ seats }: ChessState) => seats.white?.rating != null && seats.black?.rating != null
+
+const SCORE = { '1-0': '1–0', '0-1': '0–1', '1/2-1/2': '½–½', '*': null } as Record<string, string | null>
+
+/** Above the moves once the game is over: the score, who won and how, and what to do next. */
+function Result({ game, myId, players, send, menu, savePdf, saving }: TableContext<ChessState> & TableTools) {
+  const navigate = useNavigate()
+  const mine = myColor(game, myId)
+  const score = SCORE[pgnResult(game)]
+  const box = useRef<HTMLDivElement>(null)
+
+  // The button that ended the game (Resign, Abort, Accept) is gone, so the keyboard carries on from here.
+  useEffect(() => {
+    if (document.activeElement === document.body) box.current?.focus({ preventScroll: true })
+  }, [])
+
+  function savePgn() {
+    downloadDataUrl(
+      exportName(GAME_ID, 'pgn'),
+      `data:application/x-chess-pgn;charset=utf-8,${encodeURIComponent(toPgn(game))}`,
+    )
+  }
+
+  return (
+    <div className={styles.result} ref={box} tabIndex={-1} role="group" aria-label="Result">
+      <p className={styles.resultLine}>
+        {score && <b>{score}</b>}
+        <span>{statusLine(game, myId)}</span>
+      </p>
+      {game.unrated && isRated(game) && <p className={styles.resultNote}>Not rated, because a move was taken back.</p>}
+      <div className={styles.resultRow}>
+        {mine && <RematchButton game={game} mine={mine} players={players} send={send} />}
+        <Button variant="secondary" onClick={() => navigate('/games/chess')}>
+          New game
+        </Button>
+        {menu}
+      </div>
+      <div className={styles.resultLinks}>
+        <button type="button" onClick={savePgn} disabled={!game.history?.length}>
+          Download PGN
+        </button>
+        <button type="button" onClick={savePdf} disabled={saving}>
+          {saving ? 'Saving…' : 'Save PDF'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** Against the computer a rematch starts at once. A person has to agree, and the button says where that stands. */
+function RematchButton({
+  game,
+  mine,
+  players,
+  send,
+}: Pick<TableContext<ChessState>, 'game' | 'players' | 'send'> & { mine: Color }) {
+  const other = game.seats[mine === 'white' ? 'black' : 'white']
+  const here = isBotId(other?.id) || players.some((player) => player.id === other?.id)
+  const offered = game.rematch_offer === mine
+  return (
+    <Button disabled={!here || offered} onClick={() => send({ type: 'rematch' })}>
+      <span>
+        {!here ? 'Opponent left' : offered ? 'Rematch offered' : game.rematch_offer ? 'Accept rematch' : 'Rematch'}
+      </span>
+    </Button>
+  )
+}
+
+type Question = { title: string; text: string; confirm: string; message: Record<string, unknown> }
+
+/** The buttons at the foot of the column while you are playing: Abort until both sides have moved, then Resign with a
+ *  draw offer (against a person) or a takeback (against the computer). */
+function Actions({ game, myId, send, onTakeBack }: TableContext<ChessState> & { onTakeBack: () => void }) {
+  const [asking, setAsking] = useState<Question | null>(null)
+  const cancel = useCallback(() => setAsking(null), [])
+  const mine = myColor(game, myId)
+  if (!mine || !game.seats.white || !game.seats.black || game.live === false) return null
+
+  const moves = game.history?.length ?? 0
+  const againstBot = isBotId(game.seats.white.id) || isBotId(game.seats.black.id)
+  const rated = isRated(game) && !game.unrated
+  // An older server knows only Resign.
+  const supported = game.draw_offer !== undefined
+
+  const resign: Question = {
+    title: 'Resign this game?',
+    text: rated ? 'Your opponent wins and your rating goes down.' : 'Your opponent wins.',
+    confirm: 'Resign',
+    message: { type: 'resign' },
+  }
+  const takeBack: Question = {
+    title: 'Take back your move?',
+    text: 'The game will no longer count towards your rating.',
+    confirm: 'Take back',
+    message: { type: 'takeback' },
+  }
+
+  function answer(question: Question) {
+    send(question.message)
+    if (question.message.type === 'takeback') onTakeBack() // shows the position it goes back to
+    setAsking(null)
+  }
+
+  return (
+    <>
+      {supported && moves < 2 ? (
+        <Button variant="secondary" onClick={() => send({ type: 'abort' })}>
+          Abort
+        </Button>
+      ) : (
+        <>
+          {supported && againstBot && (
+            <Button
+              variant="secondary"
+              disabled={moves < (game.turn === mine ? 2 : 1)}
+              onClick={() => (rated ? setAsking(takeBack) : answer(takeBack))}
+            >
+              Take back
+            </Button>
+          )}
+          {supported && !againstBot && (
+            <Button variant="secondary" disabled={!!game.draw_offer} onClick={() => send({ type: 'draw' })}>
+              {game.draw_offer === mine ? 'Draw offered' : 'Offer draw'}
+            </Button>
+          )}
+          <Button variant="secondary" onClick={() => setAsking(resign)}>
+            Resign
+          </Button>
+        </>
+      )}
+      {asking && <ConfirmDialog question={asking} onConfirm={() => answer(asking)} onCancel={cancel} />}
+    </>
+  )
+}
+
+/** A question with Keep playing and the action. Escape or a click outside keeps playing. */
+function ConfirmDialog({
+  question,
+  onConfirm,
   onCancel,
 }: {
-  rated: boolean
-  onResign: () => void
+  question: Question
+  onConfirm: () => void
   onCancel: () => void
 }) {
   const boxRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    boxRef.current?.querySelector('button')?.focus() // "Keep playing", the safe choice
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onCancel()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onCancel])
+  useModal(boxRef, onCancel) // focuses "Keep playing", the safe choice
   // Drawn on the page body, so nothing in the top bar can clip it or change where it sits.
   return createPortal(
     <div className={styles.dialogBackdrop} data-chess="" onClick={onCancel} data-export-skip="">
@@ -209,22 +402,22 @@ function ResignDialog({
         className={styles.dialog}
         role="alertdialog"
         aria-modal="true"
-        aria-labelledby="resign-title"
-        aria-describedby="resign-text"
+        aria-labelledby="confirm-title"
+        aria-describedby="confirm-text"
         onClick={(event) => event.stopPropagation()}
       >
-        <h2 id="resign-title" className={styles.dialogTitle}>
-          Resign this game?
+        <h2 id="confirm-title" className={styles.dialogTitle}>
+          {question.title}
         </h2>
-        <p id="resign-text" className={styles.dialogText}>
-          {rated ? 'Your opponent wins and your rating goes down.' : 'Your opponent wins.'}
+        <p id="confirm-text" className={styles.dialogText}>
+          {question.text}
         </p>
         <div className={styles.dialogActions}>
           <Button variant="secondary" onClick={onCancel}>
             Keep playing
           </Button>
-          <Button variant="danger" onClick={onResign}>
-            Resign
+          <Button variant="danger" onClick={onConfirm}>
+            {question.confirm}
           </Button>
         </div>
       </div>
@@ -286,7 +479,8 @@ function Moves({ game, viewing, onView }: { game: ChessState } & Stepping) {
   const rows = Array.from({ length: Math.ceil(latest / 2) }, (_, i) => [i * 2 + 1, i * 2 + 2])
   const go = (to: number) => onView(to >= latest ? null : { round: game.round, ply: Math.max(0, to) })
 
-  // Keep the highlighted move in view. Only the list scrolls, never the page.
+  // Keep the highlighted move in view, also once the font has loaded or the window has changed size. Only the list
+  // scrolls, never the page.
   useEffect(() => {
     const list = listRef.current
     if (!list) return
@@ -295,13 +489,20 @@ function Moves({ game, viewing, onView }: { game: ChessState } & Stepping) {
       list.scrollTo(0, 0)
       return
     }
-    const a = list.getBoundingClientRect()
-    const b = move.getBoundingClientRect()
-    const margin = 12
-    if (b.top < a.top + margin) list.scrollTop -= a.top + margin - b.top
-    else if (b.bottom > a.bottom - margin) list.scrollTop += b.bottom - a.bottom + margin
-    if (b.left < a.left + margin) list.scrollLeft -= a.left + margin - b.left
-    else if (b.right > a.right - margin) list.scrollLeft += b.right - a.right + margin
+    const reveal = () => {
+      const a = list.getBoundingClientRect()
+      const b = move.getBoundingClientRect()
+      const margin = 12
+      if (b.top < a.top + margin) list.scrollTop -= a.top + margin - b.top
+      else if (b.bottom > a.bottom - margin) list.scrollTop += b.bottom - a.bottom + margin
+      if (b.left < a.left + margin) list.scrollLeft -= a.left + margin - b.left
+      else if (b.right > a.right - margin) list.scrollLeft += b.right - a.right + margin
+    }
+    reveal()
+    const sizes = new ResizeObserver(reveal)
+    sizes.observe(list)
+    sizes.observe(move)
+    return () => sizes.disconnect()
   }, [ply, latest])
 
   return (
@@ -415,7 +616,7 @@ function PlayerPanel({
   const lead = materialLead(board, color)
 
   return (
-    <div className={styles.player} role="group" aria-label={color === 'white' ? 'White' : 'Black'} data-turn={turn ? '' : undefined}>
+    <div className={styles.player} role="group" aria-label={`${color === 'white' ? 'White' : 'Black'}${seat?.id === myId ? ', you' : ''}${turn ? ', to move' : ''}`} data-turn={turn ? '' : undefined}>
       {/* A computer opponent shows its portrait. A person shows their initials on their side's colour. */}
       {portrait ? (
         <Avatar name={seat?.username ?? 'Bot'} src={portrait} size={36} className={styles.portrait} />
@@ -438,15 +639,15 @@ function PlayerPanel({
               ))}
             </span>
           )}
-          {lead > 0 && <span aria-label={`${lead} ahead in material`}>+{lead}</span>}
+          {lead > 0 && <span role="img" aria-label={`${lead} ahead in material`}>+{lead}</span>}
         </span>
       )}
       {clock ? (
         <span
           className={styles.clock}
-          data-low={clock[color] < 20000 ? '' : undefined}
+          data-low={clock[color] < LOW_TIME ? '' : undefined}
           role="timer"
-          aria-label={`${color === 'white' ? 'White' : 'Black'} clock`}
+          aria-label={`${color === 'white' ? 'White' : 'Black'} clock, ${sayTime(clock[color])}`}
         >
           {formatClock(clock[color])}
         </span>

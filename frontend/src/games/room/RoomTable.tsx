@@ -21,9 +21,9 @@ import { InvitePanel } from './InvitePanel'
 import { describeResult } from './result'
 import { ResultCard } from './ResultCard'
 import { SideTabs } from './SideTabs'
-import { TableMenu } from './TableMenu'
+import { TableMenu, type MenuItem } from './TableMenu'
 import { TableViewContext, readSavedView, saveView, type ViewMode } from './tableView'
-import { useRoom } from './useRoom'
+import { useRoom, type RoomPlayer } from './useRoom'
 import styles from './Room.module.css'
 
 /** `rating` is the player's Elo rating, sent in rated games only (null while it is still loading). */
@@ -42,9 +42,14 @@ export type TableContext<State> = {
   myId: string | undefined
   /** True when this player holds a seat (as opposed to watching). */
   seated: boolean
+  /** Everyone connected to the room. A seat's player may be missing from it. */
+  players: RoomPlayer[]
   /** Sends a message to the room. Problems are shown under the board. */
   send: (message: Record<string, unknown>) => void
 }
+
+/** With `wide`: the parts of the frame a game places itself once it is over. */
+export type TableTools = { menu: ReactNode; savePdf: () => void; saving: boolean }
 
 type Props<State extends RoomGame> = {
   gameId: string
@@ -63,8 +68,13 @@ type Props<State extends RoomGame> = {
   /** With `wide`: the player across the board, and the one on this side of it. */
   top?: (context: TableContext<State>) => ReactNode
   bottom?: (context: TableContext<State>) => ReactNode
-  /** With `wide`: a line above the tabs, such as the result. */
-  status?: (context: TableContext<State>) => ReactNode
+  /** With `wide`: what goes above the tabs, such as an offer from the opponent. Once the game is over this is the
+      result, and it takes the place of the pop-up card and of the buttons at the foot of the column. */
+  status?: (context: TableContext<State>, tools: TableTools) => ReactNode
+  /** With `wide`: the game's own entries in the "⋯" menu. */
+  menuItems?: MenuItem[]
+  /** With `wide`: the name of the side panel's tab. */
+  panelTitle?: string
   /** Heading of the side panel. */
   sideTitle?: string | null
   /** The scores, shown in the side panel next to the board. */
@@ -86,9 +96,11 @@ export function RoomTable<State extends RoomGame>({
   wide,
   top,
   bottom,
+  panelTitle = 'Moves',
   sideTitle = 'Scores',
   scores,
   status: statusLine,
+  menuItems = [],
   actions,
   children,
 }: Props<State>) {
@@ -126,7 +138,16 @@ export function RoomTable<State extends RoomGame>({
       return
     }
     if (!lastWinner.current && winner) {
-      setResultOpen(true)
+      if (wide) {
+        // The result is in the column, which a full-screen board hides.
+        if (document.fullscreenElement) void document.exitFullscreen()
+      } else {
+        setResultOpen(true)
+      }
+      if (winner === 'aborted') {
+        lastWinner.current = winner // called off before it began: nothing to keep
+        return
+      }
       // Keep this game for the PDF: its final position now, before a rematch clears the board.
       const ended = gameRef.current
       if (ended) {
@@ -255,8 +276,8 @@ export function RoomTable<State extends RoomGame>({
     const won = g.winner
     const result = !won
       ? 'Game in progress'
-      : won === 'draw'
-        ? 'Result: draw'
+      : won === 'draw' || won === 'aborted'
+        ? `Result: ${won}`
         : `Result: ${g.seats[won]?.username ?? won} won`
     const names = Object.entries(g.seats).map(([seat, who]) => `${seat}: ${who?.username ?? 'empty seat'}`)
     const scores = (g as unknown as { scores?: Record<string, number> }).scores
@@ -334,7 +355,13 @@ export function RoomTable<State extends RoomGame>({
     }
   }
 
-  const context = (game: State): TableContext<State> => ({ game, myId: user?.id, seated, send: safeSend })
+  const context = (game: State): TableContext<State> => ({
+    game,
+    myId: user?.id,
+    seated,
+    players,
+    send: safeSend,
+  })
 
   if (status === 'failed') {
     return (
@@ -363,6 +390,26 @@ export function RoomTable<State extends RoomGame>({
       {!seated && <p className={styles.muted}>You’re watching this game.</p>}
       {watching > 0 && seated && <p className={styles.muted}>{watching} watching</p>}
     </div>
+  )
+
+  const menu = wide && (
+    <TableMenu
+      busy={exporting !== null}
+      down={!!game?.winner}
+      items={[
+        ...menuItems,
+        ...(has3d
+          ? [
+              view === 'standard'
+                ? { label: 'Switch to 3D board', onClick: () => setView('3d') }
+                : { label: 'Switch to 2D board', onClick: () => setView('standard') },
+            ]
+          : []),
+        ...(againstBot ? [] : [{ label: 'Copy invite link', onClick: copyInvite }]),
+        { label: 'Save screenshot', onClick: exportScreenshot },
+        { label: 'Save PDF', onClick: exportAsPdf },
+      ]}
+    />
   )
 
   const chatView = (
@@ -408,7 +455,7 @@ export function RoomTable<State extends RoomGame>({
         )}
         {game && !wide && (
           <div className={styles.exports} data-export-skip="">
-            {actions?.({ game, myId: user?.id, seated, send: safeSend })}
+            {actions?.(context(game))}
             <button
               type="button"
               className={styles.exportButton}
@@ -451,7 +498,7 @@ export function RoomTable<State extends RoomGame>({
         {!wide && game && scores && (
           <aside className={styles.side} aria-label={sideTitle ?? 'Side panel'}>
             {sideTitle && <h2 className={[styles.chatTitle, styles.sideTitle].join(' ')}>{sideTitle}</h2>}
-            {scores({ game, myId: user?.id, seated, send: safeSend })}
+            {scores(context(game))}
           </aside>
         )}
 
@@ -482,7 +529,7 @@ export function RoomTable<State extends RoomGame>({
                   resultCard: resultCard(true),
                 }}
               >
-                {children({ game, myId: user?.id, seated, send: safeSend })}
+                {children(context(game))}
               </TableViewContext.Provider>
               {!wide && notices}
             </>
@@ -504,36 +551,22 @@ export function RoomTable<State extends RoomGame>({
                 />
               ) : (
                 <>
-                  {statusLine?.({ game, myId: user?.id, seated, send: safeSend })}
+                  {statusLine?.(context(game), { menu, savePdf: exportAsPdf, saving: exporting === 'pdf' })}
                   <SideTabs
                     chatOpen={chatOpen && !againstBot}
                     onChatOpen={showChat}
                     unread={unread}
-                    panel={scores?.({ game, myId: user?.id, seated, send: safeSend })}
+                    title={panelTitle}
+                    panel={scores?.(context(game))}
                     chat={againstBot ? null : chatView}
                   />
                 </>
               )}
               {notices}
-              {!inviting && (
+              {!inviting && !game.winner && (
                 <div className={styles.actions}>
                   {actions?.(context(game))}
-                  {game.winner && seated && <Button onClick={() => safeSend({ type: 'rematch' })}>Play again</Button>}
-                  <TableMenu
-                    busy={exporting !== null}
-                    items={[
-                      ...(has3d
-                        ? [
-                            view === 'standard'
-                              ? { label: 'Switch to 3D board', onClick: () => setView('3d') }
-                              : { label: 'Switch to 2D board', onClick: () => setView('standard') },
-                          ]
-                        : []),
-                      ...(againstBot ? [] : [{ label: 'Copy invite link', onClick: copyInvite }]),
-                      { label: 'Save screenshot', onClick: exportScreenshot },
-                      { label: 'Save PDF', onClick: exportAsPdf },
-                    ]}
-                  />
+                  {menu}
                 </div>
               )}
             </aside>

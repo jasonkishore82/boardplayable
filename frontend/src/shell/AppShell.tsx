@@ -5,6 +5,7 @@ import { Wordmark } from '../components/Wordmark'
 import { WalletProvider } from '../features/bank/WalletProvider'
 import { useBackdrop } from '../lib/backdrop'
 import styles from './AppShell.module.css'
+import { SignOutButton } from './SignOutButton'
 import { TABS } from './tabs'
 import { WalletLink } from './WalletLink'
 
@@ -91,12 +92,12 @@ export function AppShell() {
             </NavLink>
             {/* On wider screens this header is the left sidebar: logo, the menu down the side, theme at the bottom. */}
             <nav aria-label="Main" className={styles.topnav}>
-              <p className={styles.navLabel}>Menu</p>
               <TabLinks withIcons iconSize={20} />
             </nav>
             <div className={styles.topbarEnd}>
               <WalletLink />
               <ThemeToggle />
+              <SignOutButton />
             </div>
           </div>
         </header>
