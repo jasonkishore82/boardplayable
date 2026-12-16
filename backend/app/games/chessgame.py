@@ -174,6 +174,11 @@ class Chess:
         self._must_be_on()
         self._end("black" if seat == "white" else "white", "resignation")
 
+    def forfeit(self, seat: str) -> None:
+        """`seat` left the game and didn't come back: the other side wins."""
+        self._must_be_on()
+        self._end("black" if seat == "white" else "white", "abandonment")
+
     def abort(self) -> None:
         """Call the game off. Only until both sides have moved; it counts for nothing."""
         self._must_be_on()

@@ -21,6 +21,8 @@ const PERCENT = 'M7 17 17 7M8 9.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3ZM16 17.5a1
 
 /** Each move as a bank statement line: a title, and a line under it saying where the BPT went. Moves by a game are
  *  titled with the game, and moves with a friend with the friend. */
+const GAMEPAD = 'M5 8h14v9H5zM9 12.5h3M10.5 11v3M15 12h.5M16.5 13.5h.5'
+
 const LINES: Record<MoveKind, { title: string; detail: string; icon: ReactNode }> = {
   withdraw: { title: 'Withdraw', detail: MOVE_LABELS.withdraw, icon: <path d="M12 5v12M6.5 11.5 12 17l5.5-5.5" /> },
   deposit: { title: 'Deposit', detail: MOVE_LABELS.deposit, icon: <path d="M12 19V7M6.5 12.5 12 7l5.5 5.5" /> },
@@ -29,6 +31,9 @@ const LINES: Record<MoveKind, { title: string; detail: string; icon: ReactNode }
   interest: { title: 'Interest', detail: 'Paid into savings', icon: <path d={PERCENT} /> },
   take: { title: 'Game', detail: MOVE_LABELS.take, icon: <path d="M5 8h14v9H5zM9 12.5h3M10.5 11v3M15 12h.5M16.5 13.5h.5" /> },
   give: { title: 'Game', detail: MOVE_LABELS.give, icon: <path d="M5 8h14v9H5zM9 12.5h3M10.5 11v3M15 12h.5M16.5 13.5h.5" /> },
+  bet: { title: 'Bet', detail: MOVE_LABELS.bet, icon: <path d={GAMEPAD} /> },
+  bet_won: { title: 'Bet', detail: MOVE_LABELS.bet_won, icon: <path d={GAMEPAD} /> },
+  bet_refund: { title: 'Bet', detail: MOVE_LABELS.bet_refund, icon: <path d={GAMEPAD} /> },
   borrow: { title: 'Bank loan', detail: MOVE_LABELS.borrow, icon: <path d={IN} /> },
   repay: { title: 'Bank loan', detail: MOVE_LABELS.repay, icon: <path d={OUT} /> },
   loan_interest: { title: 'Loan interest', detail: MOVE_LABELS.loan_interest, icon: <path d={PERCENT} /> },

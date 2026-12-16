@@ -51,6 +51,9 @@ export type MoveKind =
   | 'friend_repay'
   | 'friend_lend'
   | 'friend_repaid'
+  | 'bet'
+  | 'bet_won'
+  | 'bet_refund'
 
 export type Move = {
   /** ms since 1970 */
@@ -88,6 +91,9 @@ export const MOVE_LABELS: Record<MoveKind, string> = {
   friend_repay: 'Repaid to a friend',
   friend_lend: 'Lent to a friend',
   friend_repaid: 'Repaid by a friend',
+  bet: 'Bet on a game',
+  bet_won: 'Won a bet',
+  bet_refund: 'Bet returned',
 }
 
 /** Where each kind of move takes BPT from and puts it, with null for outside the player's accounts: a game, the
@@ -107,6 +113,9 @@ const KIND_PLACES: Record<MoveKind, [Place | null, Place | null]> = {
   friend_repay: ['bank', null],
   friend_lend: ['bank', null],
   friend_repaid: [null, 'bank'],
+  bet: ['wallet', null],
+  bet_won: [null, 'wallet'],
+  bet_refund: [null, 'wallet'],
 }
 
 /** What a move does to one place: 1 in, -1 out, 0 for moves that leave it alone. */
@@ -122,8 +131,13 @@ export function formatBpt(n: number): string {
 const post = <T>(path: string, body?: object) =>
   api<T>(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined })
 
+/** What a bet would pay, before it is placed: against a friend (no bot) or a bot. */
+export type BetQuote = { stake: number; win: number; fee: number; wallet: number; cap_left?: number }
+
 export const bpt = {
   balances: () => api<Balances>('/v1/bpt'),
+  betQuote: (stake: number, bot?: string) =>
+    api<BetQuote>(`/v1/bpt/bet-quote?${new URLSearchParams({ game: 'chess', stake: String(stake), ...(bot ? { bot } : {}) })}`),
   /** Moves for one place, or all when null, from `start` up to but not including `end` (ms). Only the wallet's can be
    *  read while the bank is locked. */
   moves: (place: Place | 'loan' | null, start: number | null, end: number | null) => {

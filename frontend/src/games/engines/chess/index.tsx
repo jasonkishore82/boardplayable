@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { Avatar } from '../../../components/Avatar'
 import { Button } from '../../../components/Button'
 import { isBotId, playerAvatarUrls } from '../../../lib/avatars'
+import { formatBpt } from '../../../lib/bpt'
 import { initials } from '../../../lib/initials'
 import type { GameEngineProps } from '../../registry'
 import { downloadDataUrl, exportName } from '../../room/export'
@@ -40,7 +41,7 @@ import { useModal } from './useModal'
 const GAME_ID = 'chess'
 const TITLE = 'Chess'
 
-export default function Chess({ roomId, bot, seat, minutes }: GameEngineProps) {
+export default function Chess({ roomId, bot, seat, minutes, stake }: GameEngineProps) {
   // data-chess switches on the chess design tokens (tokens.css) for everything inside.
   const page = (content: ReactNode) => (
     <div className={styles.stage} data-chess="">
@@ -50,13 +51,25 @@ export default function Chess({ roomId, bot, seat, minutes }: GameEngineProps) {
   )
 
   if (!roomId) return page(<NewGame />)
-  return page(<Table key={roomId} code={roomId} bot={bot} seat={seat} minutes={minutes} />)
+  return page(<Table key={roomId} code={roomId} bot={bot} seat={seat} minutes={minutes} stake={stake} />)
 }
 
 type Stepping = { viewing: Viewing; onView: (viewing: Viewing) => void }
 
 /** The board, a panel for each player, the moves and the buttons. */
-function Table({ code, bot, seat, minutes }: { code: string; bot?: string; seat?: string; minutes?: string }) {
+function Table({
+  code,
+  bot,
+  seat,
+  minutes,
+  stake,
+}: {
+  code: string
+  bot?: string
+  seat?: string
+  minutes?: string
+  stake?: string
+}) {
   // The earlier position being looked at, shared by the board and the move list.
   const [viewing, onView] = useState<Viewing>(null)
   const stepping = { viewing, onView }
@@ -73,11 +86,19 @@ function Table({ code, bot, seat, minutes }: { code: string; bot?: string; seat?
       bot={bot}
       seat={seat}
       minutes={minutes}
+      stake={stake}
       top={player('top')}
       bottom={player('bottom')}
       menuItems={[{ label: sound ? 'Turn sound off' : 'Turn sound on', onClick: toggleSound }]}
       status={(context, tools) =>
-        context.game.winner ? <Result {...context} {...tools} /> : <DrawOffer {...context} />
+        context.game.winner ? (
+          <Result {...context} {...tools} />
+        ) : (
+          <>
+            <BetStatus {...context} />
+            <DrawOffer {...context} />
+          </>
+        )
       }
       scores={({ game }) => <Moves game={game} {...stepping} />}
       actions={(context) => <Actions {...context} onTakeBack={() => onView(null)} />}
@@ -246,6 +267,50 @@ function DrawOffer({ game, myId, send }: TableContext<ChessState>) {
   )
 }
 
+/** "Win +475 · Lose −250 · Draw: stake back": what a bet pays, the way every bet screen says it. */
+function betTerms(bet: NonNullable<ChessState['bet']>): string {
+  const lose = bet.house ? 'Lose or leave' : 'Lose'
+  return `Win +${formatBpt(bet.win)} · ${lose} −${formatBpt(bet.stake)} · Draw: stake back`
+}
+
+/** In a bet: before the first round, the stake for the friend to accept; then what is riding on the game. */
+function BetStatus({ game, myId, send }: TableContext<ChessState>) {
+  const navigate = useNavigate()
+  const bet = game.bet
+  const mine = myColor(game, myId)
+  if (!bet) return null
+  const stake = formatBpt(bet.stake)
+  if (bet.held) return <p className={styles.resultNote}>{stake} BPT each on this game. {betTerms(bet)}.</p>
+  const other = mine && game.seats[mine === 'white' ? 'black' : 'white']
+  if (!mine || !other) return null // the invite is showing until a friend sits down
+  if (bet.accepted.includes(mine)) {
+    return (
+      <p className={styles.resultNote} role="status">
+        Waiting for {other.username ?? 'your opponent'} to accept the {stake} BPT bet.
+      </p>
+    )
+  }
+  return (
+    <div className={styles.offer} role="group" aria-label="Bet">
+      <p>
+        This game is a bet of {stake} BPT each. {betTerms(bet)}
+        {bet.fee ? ` (${formatBpt(bet.fee)} BPT fee from the pot)` : ''}. Play money only.
+      </p>
+      <Button onClick={() => send({ type: 'bet_accept' })}>Accept bet</Button>
+      <Button variant="secondary" onClick={() => navigate('/games/chess')}>
+        Decline
+      </Button>
+    </div>
+  )
+}
+
+/** What the round just played did to the player's wallet. */
+function betResult(change: number, stake: number): string {
+  if (change > 0) return `You won ${formatBpt(change)} BPT.`
+  if (change < 0) return `You lost ${formatBpt(-change)} BPT.`
+  return `Your ${formatBpt(stake)} BPT stake is back in your wallet.`
+}
+
 /** Both players have a rating. The simpler bots have none, so games against them never count. */
 const isRated = ({ seats }: ChessState) => seats.white?.rating != null && seats.black?.rating != null
 
@@ -277,6 +342,9 @@ function Result({ game, myId, players, send, menu, savePdf, saving }: TableConte
         <span>{statusLine(game, myId)}</span>
       </p>
       {game.unrated && isRated(game) && <p className={styles.resultNote}>Not rated, because a move was taken back.</p>}
+      {game.bet?.result && mine && game.bet.result[mine] != null && (
+        <p className={styles.resultNote}>{betResult(game.bet.result[mine]!, game.bet.stake)}</p>
+      )}
       <div className={styles.resultRow}>
         {mine && <RematchButton game={game} mine={mine} players={players} send={send} />}
         <Button variant="secondary" onClick={() => navigate('/games/chess')}>
@@ -306,10 +374,18 @@ function RematchButton({
   const other = game.seats[mine === 'white' ? 'black' : 'white']
   const here = isBotId(other?.id) || players.some((player) => player.id === other?.id)
   const offered = game.rematch_offer === mine
+  // In a bet, the next game is at the same stake: the button says so.
+  const stake = game.bet ? ` for ${formatBpt(game.bet.stake)} BPT` : ''
   return (
     <Button disabled={!here || offered} onClick={() => send({ type: 'rematch' })}>
       <span>
-        {!here ? 'Opponent left' : offered ? 'Rematch offered' : game.rematch_offer ? 'Accept rematch' : 'Rematch'}
+        {!here
+          ? 'Opponent left'
+          : offered
+            ? 'Rematch offered'
+            : game.rematch_offer
+              ? `Accept rematch${stake}`
+              : `Rematch${stake}`}
       </span>
     </Button>
   )
@@ -331,9 +407,10 @@ function Actions({ game, myId, send, onTakeBack }: TableContext<ChessState> & { 
   // An older server knows only Resign.
   const supported = game.draw_offer !== undefined
 
+  const stakeLost = game.bet ? ` You lose your ${formatBpt(game.bet.stake)} BPT stake.` : ''
   const resign: Question = {
     title: 'Resign this game?',
-    text: rated ? 'Your opponent wins and your rating goes down.' : 'Your opponent wins.',
+    text: (rated ? 'Your opponent wins and your rating goes down.' : 'Your opponent wins.') + stakeLost,
     confirm: 'Resign',
     message: { type: 'resign' },
   }
@@ -358,7 +435,7 @@ function Actions({ game, myId, send, onTakeBack }: TableContext<ChessState> & { 
         </Button>
       ) : (
         <>
-          {supported && againstBot && (
+          {supported && againstBot && !game.bet && (
             <Button
               variant="secondary"
               disabled={moves < (game.turn === mine ? 2 : 1)}

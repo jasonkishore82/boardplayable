@@ -11,6 +11,8 @@ export type GameEngineProps = {
   seat?: string
   /** Minutes each side gets, "0" for no clock (chess). Only used when starting a room. */
   minutes?: string
+  /** BPT each player bets on every round (chess), when the game is a bet. Only used when starting a room. */
+  stake?: string
 }
 
 type EngineModule = { default: ComponentType<GameEngineProps> }

@@ -42,6 +42,7 @@ def test_a_new_player_starts_with_the_bank_full_and_the_wallet_empty(client):
         "loan": 0,
         "loan_limit": 5000,
         "loan_interest_percent": 1.0,
+        "in_play": 0,
         "friend_loans": [],
     }
 

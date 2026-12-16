@@ -153,7 +153,8 @@ function Terms() {
       <h2>Free to play, no payments</h2>
       <p>
         Board Playable is free. There are no purchases or subscriptions. BPT tokens are play money with no cash value:
-        they can’t be bought, sold, traded for money or cashed out.
+        they can’t be bought, sold, traded for money or cashed out. Bets in games use play money only and can’t be
+        exchanged for money or prizes.
       </p>
 
       <h2>Behaving well</h2>

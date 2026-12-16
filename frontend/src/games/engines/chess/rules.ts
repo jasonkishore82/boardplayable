@@ -36,6 +36,25 @@ export type ChessState = {
   rematch_offer?: Color | null
   /** True once a move has been taken back. */
   unrated?: boolean
+  /** Set when the room is a bet (Bet mode). */
+  bet?: ChessBet
+}
+
+/** A bet room: the BPT each person puts in every round, and what it pays. See backend/app/betting.py. */
+export type ChessBet = {
+  stake: number
+  /** Against the computer: the house pays a win. */
+  house: boolean
+  /** The sides that have agreed to the stake. */
+  accepted: Color[]
+  /** True while the stakes are held for the round in play. */
+  held: boolean
+  /** What winning pays on top of the stake. */
+  win: number
+  /** What the house keeps from a friend game's pot. */
+  fee: number
+  /** BPT each side won (+) or lost (-) in the round that just ended. */
+  result: Partial<Record<Color, number>> | null
 }
 
 /** Milliseconds each side had left when the server sent this state, and whose clock is running down. */

@@ -61,6 +61,8 @@ type Props<State extends RoomGame> = {
   seat?: string
   /** Minutes each side gets, in games with a clock. Only takes effect when this player opens the room. */
   minutes?: string
+  /** BPT bet on each round. Only takes effect when this player opens the room. */
+  stake?: string
   /** The chess layout: a board as tall as the window with one column beside it. From the top the column holds `top`,
       the invite until an opponent joins and then the side panel and the chat as tabs, the buttons, and `bottom`. On a
       narrow screen `top` and `bottom` go directly above and below the board. */
@@ -93,6 +95,7 @@ export function RoomTable<State extends RoomGame>({
   bot,
   seat,
   minutes,
+  stake,
   wide,
   top,
   bottom,
@@ -105,7 +108,7 @@ export function RoomTable<State extends RoomGame>({
   children,
 }: Props<State>) {
   const { user } = useAuth()
-  const { status, players, game, chat, notice, failure, send } = useRoom<State>(`${gameId}:${code}`, { bot, seat, minutes })
+  const { status, players, game, chat, notice, failure, send } = useRoom<State>(`${gameId}:${code}`, { bot, seat, minutes, stake })
   const [copied, setCopied] = useState(false)
   const [codeCopied, setCodeCopied] = useState(false)
   const [moveError, setMoveError] = useState('')
@@ -334,6 +337,7 @@ export function RoomTable<State extends RoomGame>({
     const otherSeat = game && seat && seat in game.seats ? Object.keys(game.seats).find((name) => name !== seat) : undefined
     if (otherSeat) params.set('seat', otherSeat)
     if (minutes) params.set('minutes', minutes)
+    if (stake) params.set('stake', stake) // the friend still has to accept it before anything is bet
     const link = `${window.location.origin}/games/${gameId}?${params}`
     try {
       await navigator.clipboard.writeText(link)

@@ -14,6 +14,7 @@ export function GameRoute() {
   const bot = params.get('bot') ?? undefined
   const seat = params.get('seat') ?? undefined
   const minutes = params.get('minutes') ?? undefined
+  const stake = params.get('stake') ?? undefined
   const game = getGame(gameId)
   const loader = game && game.status === 'available' ? engines[game.id] : undefined
   const Engine = useMemo(() => (loader ? lazy(loader) : null), [loader])
@@ -23,7 +24,7 @@ export function GameRoute() {
   if (Engine) {
     return (
       <Suspense fallback={<p className={styles.loading}>Loading…</p>}>
-        <Engine gameId={game.id} roomId={roomId} bot={bot} seat={seat} minutes={minutes} />
+        <Engine gameId={game.id} roomId={roomId} bot={bot} seat={seat} minutes={minutes} stake={stake} />
       </Suspense>
     )
   }

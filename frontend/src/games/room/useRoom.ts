@@ -29,10 +29,13 @@ type ServerMessage =
 // Connects to a live room over a WebSocket and keeps the table, the player list and the chat up to date.
 // `roomId` is the full server id, for example "tic-tac-toe:ab12cd". The game state type is up to the caller.
 // `seat` is the side the player would like, in games that let them choose (chess). `minutes` is the time each side
-// gets (chess); the server only uses it when this connection opens the room.
-export function useRoom<State>(roomId: string, options: { bot?: string; seat?: string; minutes?: string } = {}) {
+// gets (chess); the server only uses it when this connection opens the room. So does `stake`, the BPT bet on each round.
+export function useRoom<State>(
+  roomId: string,
+  options: { bot?: string; seat?: string; minutes?: string; stake?: string } = {},
+) {
   const bot = options.bot
-  const { seat, minutes } = options
+  const { seat, minutes, stake } = options
   const [status, setStatus] = useState<RoomStatus>('connecting')
   const [players, setPlayers] = useState<RoomPlayer[]>([])
   const [game, setGame] = useState<State | null>(null)
@@ -95,6 +98,7 @@ export function useRoom<State>(roomId: string, options: { bot?: string; seat?: s
           ...(bot ? { bot } : {}),
           ...(seat ? { seat } : {}),
           ...(minutes ? { minutes } : {}),
+          ...(stake ? { stake } : {}),
         }),
       )
       socket.current = ws

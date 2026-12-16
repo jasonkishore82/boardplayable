@@ -22,7 +22,13 @@ Messages from the browser (JSON):
     {"type": "decline_draw"}          turn the other player's offer down (chess)
     {"type": "abort"}                 call the game off, until both sides have moved (chess)
     {"type": "takeback"}              undo your last move and the reply to it (chess, against a computer). The round is
-                                      then unrated.
+                                      then unrated. Not in a bet.
+    {"type": "bet_accept"}            agree to the stake of a bet room (see app/betting.py). The round starts, holding
+                                      each person's stake, once everyone seated has agreed.
+
+Bet rooms (opened with a stake; see app/betting.py) add "bet" to the state: {"stake", "house" (against a bot),
+"accepted": [seats that agreed], "held" (stakes are held for the round in play), "win" (what winning pays on top of
+the stake), "fee", "result": {seat: BPT won or lost in the round just ended} or null}.
 
 Rated games (see app/ratings.py) add each seated player's Elo rating to the state as seats[seat]["rating"], and,
 once a round is over, how much it changed as "rating_change": {seat: change}.
@@ -48,6 +54,8 @@ from typing import Any
 from fastapi import WebSocket
 
 from ..auth import User
+from ..betting import BET_GAMES, BOT_DAILY_CAP, FORFEIT_SECONDS, friend_payout, house_profit
+from ..bpt import Bpt, BptError
 from ..games.bots import Bot
 from ..games.chessgame import Chess
 from ..games.cricket import Cricket
@@ -83,6 +91,10 @@ class Room:
     rating_change: dict[str, int] | None = None  # seat -> change from the round that just ended
     rated_round: int = 0  # the last round whose result went into the ratings
     clock_task: asyncio.Task | None = None  # ends the game when the side to move runs out of time
+    bet: "Bet | None" = None  # set when the room was opened as a bet
+    bank: Bpt | None = None  # where bet stakes are held, in a bet room
+    bet_lock: asyncio.Lock = field(default_factory=asyncio.Lock)  # one stake hold or payout at a time
+    forfeits: dict[str, asyncio.Task] = field(default_factory=dict)  # user id -> ends the bet if they don't return
 
     def players(self) -> list[dict[str, str | None]]:
         return [{"id": u.id, "username": u.username} for u, _ in self.members.values()]
@@ -97,13 +109,49 @@ class Room:
         view = {**self.game.view(), "seats": seats}
         if self.ratings is not None:
             view["rating_change"] = self.rating_change
+        if self.bet is not None:
+            view["bet"] = self.bet.view(self)
         return view
+
+    def people(self) -> list[str]:
+        """The user ids of the people (not the computer) in the seats."""
+        return [uid for uid in self.seats.values() if not (self.bot and uid == self.bot.id)]
 
     def _seat_view(self, user_id: str) -> dict[str, Any]:
         seat: dict[str, Any] = {"id": user_id, "username": self.names.get(user_id)}
         if self.ratings is not None:
             seat["rating"] = self.rating_of.get(user_id)
         return seat
+
+
+@dataclass
+class Bet:
+    """A room's bet: the stake each person puts in every round, and the round being played for."""
+
+    stake: int
+    house: bool  # against a computer: the house pays a win
+    accepted: set[str] = field(default_factory=set)  # people who agreed to the stake
+    held: dict[str, int] = field(default_factory=dict)  # user id -> stake held for the round in play
+    key: str | None = None  # the round being played for, as "<room id>#<round>"
+    profit: int = 0  # against a computer: what a win pays on top of the stake
+    result: dict[str, int] | None = None  # user id -> BPT won (+) or lost (-) in the round that just ended
+
+    def view(self, room: "Room") -> dict[str, Any]:
+        seat_of = {uid: seat for seat, uid in room.seats.items()}
+        if self.house:
+            win, fee = self.profit, 0
+        else:
+            paid, fee = friend_payout(self.stake * 2)
+            win = paid - self.stake
+        return {
+            "stake": self.stake,
+            "house": self.house,
+            "accepted": [seat_of[u] for u in self.accepted if u in seat_of],
+            "held": bool(self.held),
+            "win": win,
+            "fee": fee,
+            "result": {seat_of[u]: n for u, n in self.result.items() if u in seat_of} if self.result else None,
+        }
 
 
 @dataclass
@@ -114,10 +162,15 @@ class Invite:
     seat: str
     minutes: int
     expires: float
+    stake: int | None = None
 
 
 class RoomFull(Exception):
     pass
+
+
+class BetRefused(Exception):
+    """The bet room can't be played: its message is for the player."""
 
 
 def new_room(room_id: str) -> Room:
@@ -140,13 +193,18 @@ class RoomManager:
         seat: str | None = None,
         ratings: RatingStore | None = None,
         minutes: int | None = None,
+        stake: int | None = None,
+        bank: Bpt | None = None,
     ) -> Room:
         """`seat` is the side the player would like ("white" or "black" in chess). It is used when they are given a
         seat, if the game lets players choose and that seat is free. `ratings` is where Elo ratings are kept; the
         room's games are rated when the room is created with one and the game is one of RATED_GAMES. `minutes` is the
-        time each side gets, in games with a clock; like the bot, only whoever opens the room can set it."""
+        time each side gets, in games with a clock; like the bot, only whoever opens the room can set it. `stake` opens
+        the room as a bet (BPT a round, held in `bank`); also only for whoever opens it."""
         new_bot_room = False
         began = False
+        host = user.id  # who agreed to the stake by opening the room
+        problem: tuple[str, str] | None = None
         async with self._lock:
             room = self._rooms.get(room_id)
             if room is None:
@@ -156,12 +214,22 @@ class RoomManager:
                 if invite and invite.expires > time.monotonic() and bot is None:
                     if minutes is None:
                         minutes = invite.minutes
+                    if invite.stake:
+                        stake, host = invite.stake, invite.host
                     if seat is None:
                         seat = next(
                             s for s in room.game.SEATS if (s == invite.seat) == (user.id == invite.host)
                         )
                 if ratings is not None and room.game is not None and room_id.split(":", 1)[0] in RATED_GAMES:
                     room.ratings = ratings
+                if stake is not None:
+                    if bank is None or room.game is None or room_id.split(":", 1)[0] not in BET_GAMES:
+                        self._rooms.pop(room_id, None)
+                        raise BetRefused("Bets aren't available for this game right now.")
+                    room.bet, room.bank = Bet(stake, house=bot is not None), bank
+                    room.bet.accepted.add(host)
+                    if minutes == 0:
+                        minutes = None  # a bet is always played with a clock, so it can't go on for ever
                 if minutes is not None and hasattr(room.game, "set_clock"):
                     try:
                         room.game.set_clock(minutes)
@@ -178,6 +246,9 @@ class RoomManager:
                 raise RoomFull(room_id)
             room.members[user.id] = (user, ws)
             room.names[user.id] = user.username
+            back = room.forfeits.pop(user.id, None)
+            if back:
+                back.cancel()  # they came back in time
             if room.game and room.mark_of(user.id) is None:
                 free = [m for m in room.game.SEATS if m not in room.seats]
                 # A computer opponent that has not sat down yet needs one seat left for it.
@@ -192,6 +263,16 @@ class RoomManager:
                 if left:
                     room.seats[left[0]] = room.bot.id
             began = self._begin_if_ready(room)
+        if room.bet is not None and not room.game.live and not room.game.winner:
+            problem = await self._hold_round(room, room.game.round)
+            if problem and room.bet.house:
+                await self.leave(room, user)
+                raise BetRefused(problem[1])
+            if problem:
+                await self._refuse(room, ws, problem)
+            if problem is None and room.bet.held:
+                room.game.start()
+                began = True
         try:
             await self._welcome(room, user, ws, new_bot_room, began)
         except BaseException:  # the connection went away meanwhile: don't leave an empty chair behind
@@ -218,8 +299,12 @@ class RoomManager:
         self._schedule_bot(room)
 
     async def leave(self, room: Room, user: User) -> None:
+        bet_round = room.bet is not None and bool(room.bet.held) and room.game is not None and not room.game.winner
+        played = bet_round and room.game.moves >= 2  # both sides have moved: too late to call it off
         async with self._lock:
             room.members.pop(user.id, None)
+            if room.bet is not None and room.game is not None and not room.game.started:
+                room.bet.accepted.discard(user.id)  # whoever takes the seat next must agree to the stake again
             # Leaving before a game starts frees the seat for someone else.
             if room.game and not room.game.started:
                 mark = room.mark_of(user.id)
@@ -237,6 +322,10 @@ class RoomManager:
                     room.bot_task.cancel()
                 if room.clock_task:
                     room.clock_task.cancel()
+                for task in room.forfeits.values():
+                    task.cancel()
+        if bet_round:
+            await self._bet_left(room, user, played)
         await self.broadcast(room, {"type": "presence", "players": room.players()})
         if room.game and room.members:
             await self.broadcast(room, {"type": "state", "game": room.game_view()})
@@ -244,7 +333,8 @@ class RoomManager:
     def _keep_invite(self, room: Room, host: User, seat: str) -> None:
         now = time.monotonic()
         self._invites = {key: invite for key, invite in self._invites.items() if invite.expires > now}
-        self._invites[room.id] = Invite(host.id, seat, room.game.control // 60, now + INVITE_SECONDS)
+        stake = room.bet.stake if room.bet is not None else None
+        self._invites[room.id] = Invite(host.id, seat, room.game.control // 60, now + INVITE_SECONDS, stake)
 
     async def handle(self, room: Room, user: User, ws: WebSocket, data: Any) -> None:
         kind = data.get("type") if isinstance(data, dict) else None
@@ -273,11 +363,15 @@ class RoomManager:
                 await self._send(ws, {"type": "error", "message": "You're watching this game."})
                 return
             try:
+                if room.bet is not None and data.get("minutes") == 0:
+                    raise MoveError("A bet is always played with a clock.")
                 game.set_clock(data.get("minutes"))
             except MoveError as exc:
                 await self._send(ws, {"type": "error", "message": str(exc)})
                 return
             await self.broadcast(room, {"type": "state", "game": room.game_view()})
+        elif kind == "bet_accept":
+            await self._accept_bet(room, user, ws)
         elif kind == "seat":
             problem = self._change_seat(room, user, data.get("seat"))
             if problem:
@@ -294,7 +388,12 @@ class RoomManager:
                 await self._send(ws, {"type": "error", "message": "You're watching this game."})
                 return
             began = False
+            if kind == "rematch" and room.bet is not None:
+                await self._bet_rematch(room, ws, mark)
+                return
             try:
+                if room.bet is not None and not room.bet.held and not room.game.winner and kind != "rematch":
+                    raise MoveError("The game starts once both players agree to the bet.")
                 if kind == "move":
                     room.game.apply(data, mark)
                 elif kind in ("draw", "decline_draw", "abort", "takeback"):
@@ -304,18 +403,12 @@ class RoomManager:
                         raise MoveError("You can't resign this game.")
                     room.game.resign(mark)
                 elif room.bot is not None or not hasattr(room.game, "offer_rematch") or room.game.offer_rematch(mark):
-                    room.game.rematch()
+                    self._restart(room)
                     began = True
-                    self._stop_bot(room)  # it may still be thinking about the round that ended
-                    room.rating_change = None
-                    if room.game.SWAP_ON_REMATCH:
-                        a, b = room.game.SEATS
-                        if a in room.seats and b in room.seats:
-                            room.seats[a], room.seats[b] = room.seats[b], room.seats[a]
             except MoveError as exc:
                 await self._send(ws, {"type": "error", "message": str(exc)})
                 return
-            await self._rate(room)
+            await self._round_over(room)
             await self.broadcast(room, {"type": "state", "game": room.game_view()})
             if began:
                 await self._announce(room, f"Game {room.game.round} started")
@@ -335,6 +428,8 @@ class RoomManager:
         elif kind == "takeback":
             if room.bot is None:
                 raise MoveError("You can only take moves back against the computer.")
+            if room.bet is not None:
+                raise MoveError("You can't take moves back in a bet.")
             game.take_back(mark)
             self._stop_bot(room)
         elif room.bot is not None:
@@ -353,8 +448,8 @@ class RoomManager:
     def _begin_if_ready(self, room: Room) -> bool:
         """Begin a game that waits for its players, once every seat is taken. Returns True when it began."""
         game = room.game
-        if not getattr(game, "WAITS_FOR_PLAYERS", False) or game.live:
-            return False
+        if not getattr(game, "WAITS_FOR_PLAYERS", False) or game.live or room.bet is not None:
+            return False  # a bet begins once its stakes are held (_hold_round)
         if any(seat not in room.seats for seat in game.SEATS):
             return False
         game.start()
@@ -410,7 +505,7 @@ class RoomManager:
         if not room.members or game.winner or game.turn != seat:
             return
         game.apply(move, seat)
-        await self._rate(room)
+        await self._round_over(room)
         await self.broadcast(room, {"type": "state", "game": room.game_view()})
         self._schedule_clock(room)
         await self._wrap_up(room)
@@ -433,9 +528,215 @@ class RoomManager:
         if not game.check_time():
             self._schedule_clock(room)  # a move came in meanwhile; wait for the new deadline
             return
-        await self._rate(room)
+        await self._round_over(room)
         await self.broadcast(room, {"type": "state", "game": room.game_view()})
         await self._wrap_up(room)
+
+    def _restart(self, room: Room) -> None:
+        """Begin the next round: a fresh board, and in games that swap sides the players trade seats."""
+        room.game.rematch()
+        self._stop_bot(room)  # it may still be thinking about the round that ended
+        room.rating_change = None
+        if room.bet is not None:
+            room.bet.result = None
+        if room.game.SWAP_ON_REMATCH:
+            a, b = room.game.SEATS
+            if a in room.seats and b in room.seats:
+                room.seats[a], room.seats[b] = room.seats[b], room.seats[a]
+
+    async def _round_over(self, room: Room) -> None:
+        """Once a round has ended, rate it and pay out its bet. Each happens once a round, whoever calls this."""
+        await self._rate(room)
+        await self._settle(room)
+
+    # ---- Bets (app/betting.py) ----
+
+    async def _hold_round(self, room: Room, round_no: int) -> tuple[str, str] | None:
+        """Hold every person's stake for round `round_no`, once they have all agreed to it. Returns None when the
+        stakes are held, or there is nobody to hold them for yet; otherwise (user id, why) for whoever couldn't bet,
+        and nobody's stake is held."""
+        bet, game, bank = room.bet, room.game, room.bank
+        async with room.bet_lock:
+            key = f"{room.id}#{round_no}"
+            if bet.key == key and bet.held:
+                return None
+            people = room.people()
+            if any(seat not in room.seats for seat in game.SEATS) or any(u not in bet.accepted for u in people):
+                return None
+            game_id = room.id.split(":", 1)[0]
+            taken: list[str] = []
+            try:
+                for uid in people:
+                    won_today = await bank.hold_bet(uid, bet.stake, key, game_id, house=bet.house)
+                    taken.append(uid)
+                    if bet.house:
+                        if won_today >= BOT_DAILY_CAP:
+                            raise BptError(
+                                f"You've won the most you can from bots today ({BOT_DAILY_CAP:,} BPT). "
+                                "Play for fun, or bet against a friend."
+                            )
+                        rating, games = await self._rating(room, uid)
+                        bot = room.bot
+                        profit = house_profit(bet.stake, bot.id, room.rating_of.get(bot.id), rating, games)
+                        bet.profit = min(profit, BOT_DAILY_CAP - won_today)
+            except BptError as exc:
+                failed = people[len(taken)] if len(taken) < len(people) else taken[-1]
+                for uid in taken:
+                    await bank.settle_bet(uid, key, bet.stake, refund=True)
+                bet.accepted.discard(failed)
+                return failed, str(exc)
+            except Exception:
+                log.exception("Couldn't hold the stakes in room %s", room.id)
+                for uid in taken:
+                    try:
+                        await bank.settle_bet(uid, key, bet.stake, refund=True)
+                    except Exception:
+                        log.exception("Couldn't give a stake back in room %s", room.id)  # refunded after HOLD_LIMIT
+                return people[0], "The bank couldn't take the bet just now. Try again."
+            bet.key, bet.held = key, {uid: bet.stake for uid in people}
+            return None
+
+    async def _rating(self, room: Room, user_id: str) -> tuple[int | None, int]:
+        if room.ratings is None:
+            return None, 0
+        try:
+            return await room.ratings.get(user_id, room.id.split(":", 1)[0])
+        except Exception:
+            log.exception("Couldn't load the rating of %s", user_id)
+            return None, 0
+
+    async def _refuse(self, room: Room, ws: WebSocket, problem: tuple[str, str]) -> None:
+        """Tell the person who couldn't bet why, and everyone else that they couldn't."""
+        failed, why = problem
+        for uid, (_, other) in list(room.members.items()):
+            text = why if uid == failed else f"{room.names.get(failed) or 'The other player'} couldn't place the bet."
+            await self._send(other, {"type": "error", "message": text})
+
+    async def _accept_bet(self, room: Room, user: User, ws: WebSocket) -> None:
+        bet, game = room.bet, room.game
+        if bet is None:
+            await self._send(ws, {"type": "error", "message": "This room isn't a bet."})
+            return
+        if room.mark_of(user.id) is None:
+            await self._send(ws, {"type": "error", "message": "You're watching this game."})
+            return
+        bet.accepted.add(user.id)
+        began = False
+        if not game.live and not game.winner:
+            problem = await self._hold_round(room, game.round)
+            if problem:
+                await self._refuse(room, ws, problem)
+            elif bet.held:
+                game.start()
+                began = True
+        await self.broadcast(room, {"type": "state", "game": room.game_view()})
+        if began:
+            await self._announce(room, f"Game {game.round} started. {bet.stake:,} BPT each is on it.")
+            self._schedule_bot(room)
+
+    async def _bet_rematch(self, room: Room, ws: WebSocket, mark: str) -> None:
+        """Another round of a bet, at the same stake: it begins once its stakes are held."""
+        game = room.game
+        try:
+            ready = room.bot is not None or game.offer_rematch(mark)
+        except MoveError as exc:
+            await self._send(ws, {"type": "error", "message": str(exc)})
+            return
+        if ready:
+            room.bet.accepted.update(room.people())  # asking for the rematch is agreeing to its stake
+            problem = await self._hold_round(room, game.round + 1)
+            if problem:
+                game.rematch_offer = None
+                await self._refuse(room, ws, problem)
+                await self.broadcast(room, {"type": "state", "game": room.game_view()})
+                return
+            self._restart(room)
+        await self.broadcast(room, {"type": "state", "game": room.game_view()})
+        if ready:
+            await self._announce(room, f"Game {game.round} started. {room.bet.stake:,} BPT each is on it.")
+        self._schedule_bot(room)
+        self._schedule_clock(room)
+
+    async def _settle(self, room: Room) -> None:
+        """Pay out the bet on the round that just ended. Each round is paid once (the bank crosses it off)."""
+        bet, game = room.bet, room.game
+        if bet is None or not bet.held or game is None or not game.winner:
+            return
+        async with room.bet_lock:
+            if not bet.held:
+                return
+            key, held, bet.held = bet.key, bet.held, {}
+            winner = room.seats.get(game.winner)
+            result: dict[str, int] = {}
+            try:
+                for uid, stake in held.items():
+                    if game.winner in ("draw", "aborted"):
+                        await room.bank.settle_bet(uid, key, stake, refund=True)
+                        result[uid] = 0
+                    elif bet.house:
+                        won = uid == winner
+                        paid = await room.bank.settle_bet(
+                            uid, key, stake + bet.profit if won else 0, house_cap=BOT_DAILY_CAP if won else None
+                        )
+                        result[uid] = (paid or 0) - stake
+                    else:
+                        pay = friend_payout(sum(held.values()))[0] if uid == winner else 0
+                        await room.bank.settle_bet(uid, key, pay)
+                        result[uid] = pay - stake
+            except Exception:
+                # Never stop the game. Stakes that weren't paid out are refunded after HOLD_LIMIT (app/bpt.py).
+                log.exception("Couldn't pay out the bet in room %s", room.id)
+            bet.result = result
+        for uid, change in result.items():
+            if change > 0:
+                await self._announce(room, f"{room.names.get(uid) or 'The winner'} won {change:,} BPT.")
+
+    async def _bet_left(self, room: Room, user: User, played: bool) -> None:
+        """A person left while a bet round was on. Before both sides have moved it is called off and the stakes go
+        back. After that: against a friend who is still there, they have FORFEIT_SECONDS to come back or they lose;
+        against the computer, leaving loses; if everyone has gone, the stakes go back."""
+        game = room.game
+        if user.id in room.members or game.winner:
+            return
+        humans_left = [uid for uid in room.members if uid in room.bet.held]
+        if not played:
+            if game.live:
+                game.abort()
+            else:
+                game.winner = "aborted"  # the round never began properly; nothing to rate
+            await self._settle(room)
+            if not game.live:
+                game.winner = None
+            if room.members:
+                await self._announce(room, "The bet was called off. Stakes are back in your wallets.")
+        elif humans_left:
+            seat = room.mark_of(user.id)
+            room.forfeits[user.id] = asyncio.create_task(self._forfeit_later(room, user.id, seat, game.round))
+            await self._announce(
+                room, f"{room.names.get(user.id) or 'Your opponent'} left. They lose the bet if they're not back in {FORFEIT_SECONDS} seconds."
+            )
+        elif room.bet.house:
+            seat = room.mark_of(user.id)
+            if seat:
+                game.forfeit(seat)  # leaving a bet against the computer loses it
+            await self._round_over(room)
+        else:
+            game.winner = "aborted"  # everyone has gone: nobody wins, the stakes go back
+            await self._settle(room)
+
+    async def _forfeit_later(self, room: Room, user_id: str, seat: str | None, round_no: int) -> None:
+        await asyncio.sleep(FORFEIT_SECONDS)
+        room.forfeits.pop(user_id, None)
+        game = room.game
+        if user_id in room.members or game.winner or game.round != round_no or seat is None or not room.members:
+            return
+        try:
+            game.forfeit(seat)
+        except MoveError:
+            return
+        self._stop_bot(room)
+        await self._round_over(room)
+        await self.broadcast(room, {"type": "state", "game": room.game_view()})
 
     async def _rate(self, room: Room) -> None:
         """Once a rated round is over, update both players' ratings. Each round counts once."""

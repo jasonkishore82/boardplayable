@@ -14,6 +14,11 @@ The bank page moves BPT between them. Games only see the wallet: `take` moves BP
 chips) and `give` pays BPT from a game back into it. Both are for server code that has checked the game; there is
 no browser route for them, since a page could then pay itself.
 
+Bets (see app/betting.py and docs/BETTING_PLAN.md) hold a stake out of the wallet for one round of a game: `hold_bet`
+takes it and notes it in the row's `held` list under the round's key, and `settle_bet` pays the round out and crosses
+the note off, in the same write. A round whose note is already gone is never paid again. If the server that ran
+the game goes away, a note older than HOLD_LIMIT is refunded the next time the row is changed.
+
 An optional 4-digit PIN locks the bank page. Once the PIN is given the page stays open for OPEN_FOR after its last
 use, or until it is locked again. The wallet and the balances can always be read.
 
@@ -48,6 +53,7 @@ PIN_TRIES = 3  # wrong PINs in a row before PINs are refused
 PIN_WAIT = 5 * 60 * 1000  # ms PINs are refused for after that
 OPEN_FOR = 5 * 60 * 1000  # ms the bank page stays open after its last use
 WRITE_TRIES = 5  # attempts when another change lands between our read and our write
+HOLD_LIMIT = 6 * 60 * 60 * 1000  # ms; a stake held this long belongs to a game that is gone, so it is refunded
 
 Place = Literal["bank", "savings", "wallet"]
 # the moves the bank page makes: (from, to)
@@ -70,6 +76,9 @@ KIND_PLACES: dict[str, tuple[Place | None, Place | None]] = {
     "friend_repay": ("bank", None),
     "friend_lend": ("bank", None),
     "friend_repaid": (None, "bank"),
+    "bet": ("wallet", None),
+    "bet_won": (None, "wallet"),
+    "bet_refund": (None, "wallet"),
 }
 LOAN_KINDS = {"borrow", "repay", "loan_interest", "friend_borrow", "friend_repay", "friend_lend", "friend_repaid"}
 
@@ -107,6 +116,8 @@ class Account:
     # {id, friend, name, role ("borrower" or "lender", this player's side), status, amount, owed, at}, the same
     # loan in both players' rows. status: asked, open, repaid, declined or cancelled.
     friend_loans: list[dict[str, Any]] = field(default_factory=list)
+    # Stakes held for rounds being played: {key, amount, at}. See hold_bet and settle_bet.
+    held: list[dict[str, Any]] = field(default_factory=list)
     version: int = 0
 
     def view(self, now: int, loan_limit: int) -> dict[str, Any]:
@@ -121,6 +132,7 @@ class Account:
             "loan": self.loan,
             "loan_limit": loan_limit,
             "loan_interest_percent": LOAN_INTEREST * 100,
+            "in_play": sum(h["amount"] for h in self.held),
             # who lends to whom is bank business, so it waits for the PIN like the activity list
             "friend_loans": self.friend_loans[::-1] if is_open else [],
         }
@@ -128,11 +140,32 @@ class Account:
     def is_open(self, now: int) -> bool:
         return self.pin_hash is None or now < self.open_until
 
-    def log(self, now: int, kind: str, amount: int, game: str | None = None, friend: str | None = None) -> None:
+    def log(
+        self, now: int, kind: str, amount: int, game: str | None = None, friend: str | None = None, **extra: Any
+    ) -> None:
         self.history.append(
-            {"at": now, "kind": kind, "amount": amount, **({"game": game} if game else {}), **({"friend": friend} if friend else {})}
+            {
+                "at": now,
+                "kind": kind,
+                "amount": amount,
+                **({"game": game} if game else {}),
+                **({"friend": friend} if friend else {}),
+                **extra,
+            }
         )
         del self.history[:-HISTORY]
+
+    def refund_stale_holds(self, now: int) -> None:
+        """Give back stakes held longer than any game lasts: the game that held them is gone."""
+        for hold in [h for h in self.held if now - h["at"] > HOLD_LIMIT]:
+            self.held.remove(hold)
+            self.wallet += hold["amount"]
+            self.log(now, "bet_refund", hold["amount"], hold.get("game"))
+
+    def house_profit_today(self, now: int) -> int:
+        """BPT won from bots since midnight (UTC), over and above the stakes."""
+        start = now - now % DAY
+        return sum(m.get("profit", 0) for m in self.history if m["kind"] == "bet_won" and m.get("house") and m["at"] >= start)
 
     def pay_interest(self, now: int) -> None:
         if self.savings <= 0 or self.saved_at is None or now - self.saved_at < DAY:
@@ -270,7 +303,7 @@ class BptStore(Protocol):
         ...
 
 
-JSON_COLUMNS = ("history", "friend_loans")
+JSON_COLUMNS = ("history", "friend_loans", "held")
 COLUMNS = [f for f in Account.__dataclass_fields__ if f not in JSON_COLUMNS]
 
 
@@ -408,6 +441,7 @@ class Bpt:
             for account in accounts:
                 account.pay_interest(now)
                 account.charge_loan_interest(now)
+                account.refund_stale_holds(now)
             error: BptError | None = None
             out: Any = None
             try:
@@ -603,6 +637,54 @@ class Bpt:
         """Pay BPT from a game into the player's wallet."""
         account, _ = await self.change(user_id, lambda a, now: a.move(now, amount, None, "wallet", "give", game))
         return self.view(account)
+
+    async def house_won_today(self, user_id: str) -> tuple[int, int]:
+        """(BPT won from bots today, the wallet), for pricing a bet before it is placed."""
+        account, won = await self.change(user_id, lambda a, now: a.house_profit_today(now))
+        return won, account.wallet
+
+    async def hold_bet(self, user_id: str, amount: int, key: str, game: str, house: bool = False) -> int:
+        """Take a stake out of the wallet and hold it for the round `key`. Returns, for a bet against a bot
+        (`house`), the BPT already won from bots today, so the payout can respect the daily cap. Holding the same
+        round twice takes the stake once. Raises BptError when the stake can't be placed."""
+
+        def hold(a: Account, now: int) -> int:
+            won_today = a.house_profit_today(now)
+            if any(h["key"] == key for h in a.held):
+                return won_today
+            if a.loan > a.wallet:
+                raise BptError("You owe the bank more than your wallet holds. Repay some of the loan before betting.")
+            if amount > a.wallet:
+                raise BptError(f"Your wallet holds {a.wallet:,} BPT. Withdraw from the bank to bet {amount:,}.")
+            a.move(now, amount, "wallet", None, "bet", game)
+            a.held.append({"key": key, "amount": amount, "at": now, "game": game})
+            return won_today
+
+        _, won_today = await self.change(user_id, hold)
+        return won_today
+
+    async def settle_bet(self, user_id: str, key: str, pay: int, refund: bool = False, house_cap: int | None = None) -> int | None:
+        """Pay `pay` BPT (the stake back and any winnings) into the wallet for the round `key`, and stop holding its
+        stake. `refund` logs it as the stake coming back rather than a win. For a win against a bot, `house_cap` is the
+        most that may be won from bots in a day: the winnings over the stake are cut to fit what is left of it.
+        Returns what was paid, or None, paying nothing, when the round was already settled."""
+
+        def settle(a: Account, now: int) -> int | None:
+            hold = next((h for h in a.held if h["key"] == key), None)
+            if hold is None:
+                return None
+            a.held.remove(hold)
+            amount, extra = pay, {}
+            if house_cap is not None:
+                profit = max(0, min(pay - hold["amount"], house_cap - a.house_profit_today(now)))
+                amount, extra = hold["amount"] + profit, {"house": True, "profit": profit}
+            if amount > 0:
+                a.wallet += amount
+                a.log(now, "bet_refund" if refund else "bet_won", amount, hold.get("game"), **extra)
+            return amount
+
+        _, paid = await self.change(user_id, settle)
+        return paid
 
 
 def make_bpt(settings: Settings) -> Bpt | None:

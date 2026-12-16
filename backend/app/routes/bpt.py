@@ -7,8 +7,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from ..auth import User, current_user
+from ..betting import BET_GAMES, BOT_DAILY_CAP, BetError, friend_payout, house_profit, parse_stake
 from ..bpt import BankBusy, BankLocked, Bpt, BptError, make_bpt
 from ..config import Settings, get_settings
+from ..ratings import make_rating_store
 
 router = APIRouter(prefix="/v1/bpt", tags=["bpt"])
 
@@ -54,6 +56,44 @@ async def answer(call: Awaitable[Any]) -> Any:
 @router.get("")
 async def balance(user: User = Depends(current_user), bpt: Bpt = Depends(get_bpt)) -> dict[str, Any]:
     return await answer(bpt.balance(user.id))
+
+
+@router.get("/bet-quote")
+async def bet_quote(
+    stake: str,
+    game: str = "chess",
+    bot: str = "",
+    user: User = Depends(current_user),
+    bpt: Bpt = Depends(get_bpt),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    """What a bet would pay, shown before it is placed: against a friend (no `bot`) or a bot, whose odds depend on the
+    player's rating and on what they have already won from bots today (app/betting.py)."""
+    try:
+        amount = parse_stake(stake)
+    except BetError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if amount is None or game not in BET_GAMES:
+        raise HTTPException(400, "There is nothing to bet on.")
+    won_today, wallet = await answer(bpt.house_won_today(user.id))
+    if not bot:
+        paid, fee = friend_payout(amount * 2)
+        return {"stake": amount, "win": paid - amount, "fee": fee, "wallet": wallet}
+    from ..games.chessbots import LEVELS
+
+    elo = next((level["elo"] for level in LEVELS if level["id"] == bot), None)
+    if elo is None and bot not in ("easy", "medium"):
+        raise HTTPException(400, "There is no such bot.")
+    rating, games = None, 0
+    store = make_rating_store(settings)
+    if store is not None:
+        try:
+            rating, games = await store.get(user.id, game)
+        except Exception:
+            pass  # priced with the fixed table instead
+    left = max(0, BOT_DAILY_CAP - won_today)
+    win = min(house_profit(amount, f"bot-{bot}", elo, rating, games), left)
+    return {"stake": amount, "win": win, "fee": 0, "wallet": wallet, "cap_left": left}
 
 
 @router.get("/moves")
