@@ -10,6 +10,16 @@ Three pieces, deployed separately:
 
 No code changes are needed. Everything is set through environment variables.
 
+> **To do: migrations not yet applied to the live database (added 2026-12-16).** The code on `dev_jason` already
+> depends on them. Run them before deploying or merging to `main`, in this order, then delete this note:
+>
+> 1. `supabase/migrations/20261216000000_delete_account_codes.sql`: deleting an account also removes its sign-in
+>    codes.
+> 2. `supabase/migrations/20261216010000_bpt_bets.sql`: adds the `held` column for Bet mode (chess, tic-tac-toe).
+>    Without it, saving BPT balances fails.
+>
+> Use `supabase db push`, or paste each file into the Supabase SQL Editor.
+
 ## 1. Supabase
 
 1. Create a project at supabase.com.
